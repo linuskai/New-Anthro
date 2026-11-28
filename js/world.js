@@ -295,7 +295,7 @@ const posterTex = p => canvasTex(256, 352, (g, w, h) => {
   g.fillStyle = "rgba(200,200,180,.8)"; g.fillRect(w / 2 - 30, -4, 60, 14);
 }, "poster:" + p.t + p.b[0]);
 /* writing on the wall in blood: smeared with a finger (several passes, uneven pressure), drips running down from the letters,
-   spatter, now and then a hand print. Darker where it has dried, a wet sheen where it is fresh. */
+   spatter. Darker where it has dried, a wet sheen where it is fresh. */
 const graffitiTex = text => canvasTex(1024, 256, (g, w, h) => {
   const r = rng([...text].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7)), big = text.length < 18;
   const size = big ? 92 : text.length < 28 ? 70 : 56, cy = h * .4, tilt = (r() - .5) * .07;
@@ -324,17 +324,9 @@ const graffitiTex = text => canvasTex(1024, 256, (g, w, h) => {
   }
   // spatter
   for (let k = 0; k < 40; k++) { const a = r() * 6.28, d = 30 + Math.pow(r(), .5) * 420, x = w / 2 + Math.cos(a) * d, y = cy + Math.sin(a) * d * .3, s = .8 + Math.pow(r(), 3) * 6; g.fillStyle = `rgba(${90 + r() * 40},8,6,${.5 + r() * .45})`; g.beginPath(); g.ellipse(x, y, s, s * (.7 + r() * .6), a, 0, 7); g.fill(); }
-  // sometimes a hand print beside the words, dragged down a little
-  if (r() < .35) {
-    const hx = r() < .5 ? 70 : w - 70, hy = cy + 10; g.save(); g.translate(hx, hy); g.rotate((r() - .5) * .5); g.fillStyle = "rgba(100,10,8,.75)";
-    g.beginPath(); g.ellipse(0, 10, 26, 30, 0, 0, 7); g.fill();
-    [[-22, -30, -.5], [-9, -44, -.15], [5, -46, .05], [19, -40, .25], [33, -6, 1.1]].forEach(([fx, fy, a]) => { g.save(); g.translate(fx, fy); g.rotate(a); g.beginPath(); g.ellipse(0, 0, 6.5, 17, 0, 0, 7); g.fill(); g.restore(); });
-    for (let k = 0; k < 4; k++) { const x = -18 + k * 12, L = 30 + r() * 60, gr = g.createLinearGradient(0, 28, 0, 28 + L); gr.addColorStop(0, "rgba(100,10,8,.55)"); gr.addColorStop(1, "rgba(100,10,8,0)"); g.fillStyle = gr; g.fillRect(x, 28, 7, L); } // dragged down the wall
-    g.restore();
-  }
   // fresh where it is wet: a few bright glints along the letters
   for (let k = 0; k < 60; k++) { const [x, y] = bottoms[Math.floor(r() * bottoms.length)] || [0, 0]; g.fillStyle = "rgba(255,170,160,.18)"; g.fillRect(x, y - 6 - r() * size * .6, 2, 2); }
-}, "graf2:" + text);
+}, "graf3:" + text);
 const crackTex = () => canvasTex(256, 256, (g, w, h) => {
   g.strokeStyle = "rgba(30,30,30,.7)"; g.lineWidth = 2; const r = rng(42);
   for (let k = 0; k < 4; k++) { g.beginPath(); let x = w / 2, y = h / 2; g.moveTo(x, y); for (let i = 0; i < 10; i++) { x += (r() - .5) * 50; y += (r() - .5) * 50; g.lineTo(x, y); } g.stroke(); }
