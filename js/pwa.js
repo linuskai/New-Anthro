@@ -110,7 +110,7 @@ setTimeout(() => {
 }, 1600);
 
 // ---------- after an update: a small card "Neu in dieser Version" for players who have been here before ----------
-const NEWS = ["💉 Zugang legen und Blutabnahme: jetzt mit echten Handgriffen statt Quiz. Stauen, tasten, wischen, stechen, Röhrchen wechseln.", "💪 Armdrücken gegen die Orthopäden statt Liegestütze. Timing schlägt Bizeps. Meistens.", "🔊 Weniger Piepen: Treffer und Entdeckt-werden klingen dumpfer. Nachts poltert es im Keller, die Rohre stöhnen, und manchmal singt jemand."];
+const NEWS = ["💪 Armdrücken neu: drei Runden, Griff-Ausdauer (Dauerdrücken macht schlapp), drei perfekte Treffer = ADRENALIN.", "😤 Die Orthopäden haben Tricks: Bizeps-Flex, Urschrei, Proteinshake, Spiegel-Selfie. Sie kündigen sie eine Sekunde vorher an. Meistens.", "🏋️ Neue Grafik: Gesichter, Muskelvenen, Schweiß, johlendes Publikum und ein Tisch, der wackelt."];
 function showNews() {
   const seen = store.get("hospital-escape-news"); store.set("hospital-escape-news", GAME_VERSION);
   if (!seen || seen === GAME_VERSION || !store.get("hospital-escape-welcome") || mode !== "title") return;
