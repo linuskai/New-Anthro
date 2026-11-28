@@ -359,7 +359,7 @@ function noise(start, dur, freq, q, vol, type = "bandpass") {
     s.connect(f).connect(g).connect(master); s.start(t0); s.stop(t0 + dur + .05); } catch (e) {}
 }
 const sfx = {
-  hit: () => { tone(2200, 0, .1); tone(2200, .14, .1); }, pick: () => { tone(880, 0, .08, "triangle", .08); tone(1320, .08, .1, "triangle", .08); },
+  hit: () => { const v = Math.floor(Math.random() * 3); noise(0, .18, 160 + v * 40, .9, .22, "lowpass"); tone(95 - v * 10, 0, .22, "sine", .14, 45); if (v === 2) noise(.02, .06, 1800, 2, .05); }, // a dull thud, three kinds pick: () => { tone(880, 0, .08, "triangle", .08); tone(1320, .08, .1, "triangle", .08); },
   paper: () => noise(0, .2, 3000, .8, .08), ring: () => { for (let i = 0; i < 6; i++) tone(i % 2 ? 1400 : 1750, i * .07, .06, "square", .035); },
   floor: () => { tone(660, 0, .1, "triangle", .08); tone(880, .1, .1, "triangle", .08); tone(1100, .2, .2, "triangle", .08); },
   step: () => noise(0, .05, 350, 1.2, .04), zap: () => { noise(0, .25, 4000, .5, .2, "highpass"); tone(60, 0, .25, "square", .08); },
@@ -370,10 +370,33 @@ const sfx = {
   cpr: () => tone(140, 0, .08, "sine", .12), knock: () => noise(0, .15, 200, 1, .15, "lowpass"), spray: () => noise(0, .6, 5000, .4, .12, "highpass"),
   ding: () => { tone(1320, 0, .3, "sine", .06); tone(990, .25, .4, "sine", .06); }, stinger: () => { tone(110, 0, 1.6, "sawtooth", .04, 104); tone(116, 0, 1.6, "sawtooth", .03, 123); },
   car: () => { tone(90, 0, .6, "sawtooth", .05, 60); noise(0, .4, 300, 1, .06); }, spa: () => { tone(523, 0, .8, "sine", .05); tone(659, .2, .8, "sine", .05); tone(784, .4, 1, "sine", .05); },
-  sus: () => tone(620, 0, .18, "sine", .04, 760), spot: () => { tone(700, 0, .12, "square", .04); tone(940, .12, .2, "square", .04); },
-  thunder: () => { noise(0, 2.4, 90, .6, .3, "lowpass"); noise(.1, 1.2, 300, .8, .08); }, tick: () => tone(2400, 0, .02, "square", .02), beep: () => tone(880, 0, .09, "sine", .04), door: () => { noise(0, .14, 260, 1, .14, "lowpass"); tone(190, .02, .3, "sawtooth", .018, 120); },
+  sus: () => tone(620, 0, .18, "sine", .04, 760), spot: () => { const v = Math.random() < .5; noise(0, .35, v ? 900 : 1300, 3, .05); tone(v ? 147 : 165, 0, .5, "triangle", .06, v ? 196 : 220); tone(73, 0, .6, "sine", .08); }, // a sharp breath and a low swell, no beep
+  thunder: () => { noise(0, 2.4, 90, .6, .3, "lowpass"); noise(.1, 1.2, 300, .8, .08); }, tick: () => tone(1500, 0, .025, "triangle", .025), beep: () => tone(880, 0, .09, "sine", .04), door: () => { noise(0, .14, 260, 1, .14, "lowpass"); tone(190, .02, .3, "sawtooth", .018, 120); },
   lift: () => { tone(988, 0, .5, "sine", .05); tone(784, .35, .7, "sine", .05); },
+  boom: () => { noise(0, 2.8, 55, .7, .28, "lowpass"); tone(36, 0, 2.4, "sine", .16, 28); }, // something heavy, far below, in the basement
+  pipes: () => { tone(62 + Math.random() * 10, 0, 2.6, "sawtooth", .025, 48); noise(.3, 2.2, 140, 2, .05, "lowpass"); for (let i = 0; i < 3; i++) noise(.6 + i * .5, .08, 900, 3, .03); }, // the pipes groan, then tick
+  thump: () => { for (let i = 0; i < 3; i++) { noise(i * .55, .2, 90, 1, .2, "lowpass"); tone(48, i * .55, .25, "sine", .12, 38); } }, // three blows behind a wall
+  moan: () => ghostVoice(190 + Math.random() * 60, 3.2, .05), // a long, wavering voice with nobody behind it
+  chime: () => { const n = [659, 622, 523, 494, 440]; for (let i = 0; i < 5; i++) tone(n[i] * (1 + (Math.random() - .5) * .02), i * .42, .9, "sine", .022); }, // a music box, out of tune, a little slower each time
+  breath: () => { noise(0, 1.1, 700, 1.5, .04); noise(1.3, 1.4, 500, 1.5, .03); }, // someone breathes. In, out. Close.
 };
+/* a voice with nothing behind it: two detuned sines, slow vibrato, swelling up and dying, with a short echo */
+function ghostVoice(f, dur, vol) {
+  if (!actx) return;
+  try {
+    const t0 = actx.currentTime, out = actx.createGain(), lp = actx.createBiquadFilter(), dl = actx.createDelay(), fb = actx.createGain();
+    lp.type = "lowpass"; lp.frequency.value = 900; dl.delayTime.value = .23; fb.gain.value = .35;
+    out.gain.setValueAtTime(.0001, t0); out.gain.exponentialRampToValueAtTime(vol, t0 + dur * .4); out.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+    out.connect(lp); lp.connect(master); lp.connect(dl); dl.connect(fb).connect(dl); dl.connect(master);
+    for (const k of [1, 1.006]) {
+      const o = actx.createOscillator(), lfo = actx.createOscillator(), lg = actx.createGain(); o.type = "sine";
+      o.frequency.setValueAtTime(f * k, t0); o.frequency.linearRampToValueAtTime(f * k * .82, t0 + dur);
+      lfo.frequency.value = 4.5 + Math.random(); lg.gain.value = f * .02; lfo.connect(lg).connect(o.frequency);
+      o.connect(out); o.start(t0); lfo.start(t0); o.stop(t0 + dur + .1); lfo.stop(t0 + dur + .1);
+    }
+    setTimeout(() => { try { out.disconnect(); dl.disconnect(); fb.disconnect(); lp.disconnect(); } catch (e) {} }, (dur + 2) * 1000);
+  } catch (e) {}
+}
 
 // declining a task: sometimes the PJ student takes it, sometimes the roster takes revenge
 document.addEventListener("click", ev => {

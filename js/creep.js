@@ -194,11 +194,23 @@ function blinkTick(dt) {
   if (open > 2) for (const p of ps) if (p.blinkT != null && p.blinkT < 0 && p.blinkT > -.05) { p.blinkT = .4 + Math.random(); const red = p.face && p.face.red; if (red) for (const m of red) m.visible = true; if (--open <= 2) break; }
 }
 
+// ---------- 4. what you hear in the dark ----------
+function ambienceTick(dt) {
+  if ((run.ambT = (run.ambT ?? 10) - dt) > 0) return;
+  run.ambT = 14 + Math.random() * 16;
+  const late = run.hour >= 3, k = pick(late ? ["boom", "pipes", "thump", "moan", "chime", "breath", "moan", "boom"] : ["boom", "pipes", "pipes", "breath", "chime", "moan"]);
+  sfx[k] && sfx[k]();
+  if (k === "moan" && Math.random() < .3) setMsg(pick(["Irgendwo singt jemand. Ohne Worte.", "Eine Stimme. Weit weg. Oder ganz nah.", "Das war der Wind. Hier gibt es keinen Wind."]), 3, true);
+  if (k === "chime" && Math.random() < .4) setMsg(pick(["Eine Spieluhr. Auf der Kinderstation. Die seit 2015 geschlossen ist.", "Die Spieluhr spielt etwas langsamer als eben."]), 3, true);
+  if (k === "thump" && Math.random() < .4) setMsg(pick(["Drei Schläge. Hinter der Wand. Dahinter ist nur der Schacht.", "Jemand klopft. Von innen. Im Wäscheschacht."]), 3, true);
+}
+
 // ---------- the clock for both ----------
 function creepTick(dt) {
   if (!run || run.mode !== "night" || !level || mode !== "play") return;
   handTick(dt, level.t || 0);
   blinkTick(dt);
+  ambienceTick(dt);
   if (peek && peek.lvl !== level) peek = null;
   if (peek) return peekTick(dt);
   if (run.hour < 1 || nightTruce() || playerSafe() || player.hidden) return;
