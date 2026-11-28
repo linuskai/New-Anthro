@@ -175,7 +175,7 @@ function bouncerDialog(e) {
     text: "„" + pick(["Halt. Du siehst aus wie ein Internist. Lauchig. Blass. Liest Leitlinien zum Spaß.", "Lauch-Kontrolle. Arm zeigen. Nein, den anderen. Okay, beide sind traurig.", "Wir stehen hier nur rum. Zwischen zwei Sätzen. Aber durch kommst du trotzdem nicht.", "Wie viel drückst du? Und sag jetzt nicht ‚Kalium 4,2‘."]) + "“",
     options: [
       { label: "Proteinshake anbieten", hint: () => hasItem("6") ? "🥤 verbrauchen" : "braucht 🥤", disabled: () => !hasItem("6"), act: () => { takeItem("6"); return clear("Er trinkt ihn in einem Zug, ohne zu schlucken. „Vanille. Respekt. Du bist kein Lauch. Du bist… ein Frühlingslauch.“"); } },
-      { label: "Liegestütze! Jetzt! Hier!", hint: "Minispiel · Energie", disabled: () => run.energy < 10, act: () => ({ next: () => pushupGame(e, ok => openDialog({ ...base, text: ok ? "Er zählt mit. Laut. Der ganze Flur zählt mit. Ein Patient weint vor Rührung." : "Bei Nummer sechs liegst du flach. Er stellt dir den Fuß auf den Rücken und macht ein Foto für die Gruppe.",
+      { label: "Armdrücken! Jetzt! Hier!", hint: "Minispiel · Energie", disabled: () => run.energy < 10, act: () => ({ next: () => pushupGame(e, ok => openDialog({ ...base, text: ok ? "Sein Handrücken liegt auf dem Tisch. Er schaut seinen Arm an wie einen Verräter. Ein Patient weint vor Rührung." : "Dein Handrücken liegt auf dem Tisch. Er küsst seinen Bizeps und macht ein Foto für die Gruppe. Mit dir im Hintergrund.",
         options: [{ label: ok ? "Aufstehen. Lässig." : "Liegen bleiben. Würde zeigen.", act: () => ok ? clear("„Kein Lauch. Ein Spargel vielleicht. Aber kein Lauch.“ Er tritt zur Seite und klatscht dich ab. Deine Hand ist taub.") : lauch("„Lauch.“ Er tätschelt dir den Kopf. Wie einem Golden Retriever.", { energy: 12 }) }], onClose: () => { player.inv = 1; e.cool = 2; } })) }) },
       { label: "Kämpfen! Stethoskop gegen Reflexhammer", hint: "Kampf · Minispiel", act: () => ({ next: () => fightGame(e, ok => openDialog({ ...base, text: ok ? "Er liegt auf der Hantelbank, das Stethoskop um den Knöchel gewickelt. „Respekt. Lauch mit Kampfsport. Das gab's noch nie.“" : "Er klopft dir ein letztes Mal auf die Patellarsehne. Dein Bein tritt dir selbst in den Hintern. Er lacht, bis er Muskelkater bekommt.",
         options: [{ label: ok ? "Stethoskop cool um den Hals werfen. Weiter." : "Humpeln. Würdevoll.", act: () => ok ? clear("Er macht Platz. Er salutiert sogar. Mit der Hantel.") : lauch("„Komm wieder, wenn du Beintag hattest.“", { energy: 10 }) }], onClose: () => { player.inv = 1; e.cool = 2; } })) }) },
@@ -211,20 +211,70 @@ function duelGame(e, done) {
   ov.querySelector(".pu-btn").addEventListener("pointerdown", hit);
   const key = ev => { if (ev.key === " " || ev.key === "Enter" || ev.key.toLowerCase() === "e") hit(ev); }; addEventListener("keydown", key);
 }
-// push-up challenge: tap as fast as you can
+// arm wrestling with an orthopaedist: timing, not mashing. He pushes all the time. You only push when you hit the green.
+// Now and then he admires himself in the mirror: then every good push counts double.
 function pushupGame(e, done) {
-  const need = settings.diff === "easy" ? 10 : 13, secs = 5;
-  let n = 0, t0 = null, over = false; // the clock starts with the first push-up
+  const easy = settings.diff === "easy", limit = 22;
+  const st = { b: 0, t: 0, pos: 0, dir: 1, speed: easy ? 1.05 : 1.35, zone: easy ? .26 : .2, zc: .5, flex: 0, nextFlex: 4 + Math.random() * 3, shake: 0, over: false, said: 0, combo: 0 };
   const ov = document.createElement("div"); ov.id = "pushup";
-  ov.innerHTML = `<div class="pu-card"><b>LIEGESTÜTZE</b><small>${need} in ${secs} Sekunden · die Zeit läuft ab dem ersten Tippen</small><div class="pu-count">0</div><div class="pu-bar"><i></i></div><button type="button" class="pu-btn">💪 RUNTER · HOCH</button></div>`;
-  document.body.appendChild(ov); mode = "dialog";
-  const cnt = ov.querySelector(".pu-count"), bar = ov.querySelector(".pu-bar i");
-  const tap = ev => { ev.preventDefault(); if (over) return; if (t0 == null) t0 = performance.now(); n++; cnt.textContent = n; cnt.classList.remove("bump"); void cnt.offsetWidth; cnt.classList.add("bump"); sfx.step(); if (n >= need) finish(true); };
-  ov.querySelector(".pu-btn").addEventListener("pointerdown", tap);
-  const key = ev => { if (ev.key === " " || ev.key === "Enter" || ev.key.toLowerCase() === "e") tap(ev); }; addEventListener("keydown", key);
-  const tick = () => { if (over) return; const k = t0 == null ? 0 : (performance.now() - t0) / 1000 / secs; bar.style.width = Math.max(0, 100 - k * 100) + "%"; if (k >= 1) finish(false); else requestAnimationFrame(tick); };
-  requestAnimationFrame(tick);
-  function finish(ok) { over = true; run.energy = Math.max(0, run.energy - (ok ? 8 : 15)); removeEventListener("keydown", key); setTimeout(() => { ov.remove(); done(ok); }, 450); }
+  ov.innerHTML = `<div class="pu-card aw"><b>ARMDRÜCKEN</b><small>Tippe, wenn der Zeiger im grünen Feld ist. Daneben = verkrampft. Er drückt die ganze Zeit.</small>
+    <canvas class="aw-cv" width="600" height="300"></canvas><div class="aw-msg">Er grinst. Er hat noch nicht mal angefangen.</div>
+    <div class="aw-meter"><i class="aw-zone"></i><i class="aw-ptr"></i></div><div class="pu-bar"><i></i></div><button type="button" class="pu-btn">💪 DRÜCKEN</button></div>`;
+  document.body.appendChild(ov); mode = "dialog"; clearInputs();
+  const cv = ov.querySelector(".aw-cv"), g = cv.getContext("2d"), msgEl = ov.querySelector(".aw-msg"), zoneEl = ov.querySelector(".aw-zone"), ptrEl = ov.querySelector(".aw-ptr"), bar = ov.querySelector(".pu-bar i");
+  const say = t => { msgEl.textContent = t; };
+  const push = ev => {
+    if (ev) ev.preventDefault(); if (st.over) return;
+    const d = Math.abs(st.pos - st.zc), inZone = d < st.zone / 2, mult = st.flex > 0 ? 2 : 1;
+    if (inZone) { const perfect = d < st.zone * .18; st.b += (perfect ? .2 : .13) * mult; st.combo++; st.shake = .25; sfx.hit && sfx.hit(); if (perfect) say(pick(["KRAFT! Die Tischplatte knarzt.", "Perfekt! Sein Bizeps zittert.", "Volltreffer! Er hört auf zu grinsen."])); else if (st.flex > 0) say("Er schaut in den Spiegel. Du drückst doppelt!"); else if (st.combo % 3 === 0) say(pick(["Er schwitzt. Proteinschweiß.", "„Das… war Aufwärmen.“", "Die Pflege schaut zu. Jemand wettet auf dich. Für einen Kaffee."]));
+      st.zc = .2 + Math.random() * .6; st.zone = Math.max(easy ? .17 : .13, st.zone - .006); }
+    else { st.b -= .07; st.combo = 0; sfx.knock(); say(pick(["Verkrampft! Daneben.", "Zu früh. Er lacht. Mit dem ganzen Oberkörper.", "Daneben. Dein Arm macht ein Geräusch, das kein Arm machen sollte."])); }
+    if (st.b >= 1) finish(true);
+  };
+  ov.querySelector(".pu-btn").addEventListener("pointerdown", push);
+  const key = ev => { if (ev.key === " " || ev.key === "Enter" || ev.key.toLowerCase() === "e") push(ev); }; addEventListener("keydown", key);
+  let last = performance.now();
+  function loop(now) {
+    if (st.over || !ov.isConnected) return; const dt = Math.min(.05, (now - last) / 1000); last = now; st.t += dt;
+    st.pos += st.dir * dt * st.speed; if (st.pos > 1) { st.pos = 1; st.dir = -1; } if (st.pos < 0) { st.pos = 0; st.dir = 1; }
+    st.speed += dt * .015; // he gets nervous, so does the pointer
+    // his steady push, stronger as the clock runs, nothing while he admires himself
+    if (st.flex > 0) { st.flex -= dt; if (st.flex <= 0) say("Er ist zurück. Und sauer."); }
+    else { st.b -= dt * (easy ? .085 : .11) * (1 + st.t / 30); st.nextFlex -= dt;
+      if (st.nextFlex <= 0) { st.flex = 1.6; st.nextFlex = 5 + Math.random() * 3; say(pick(["Er schaut in die Glastür und flext. Jetzt!", "Er bewundert seinen Bizeps im Spiegel. JETZT drücken!", "Er macht ein Selfie mit der freien Hand. Doppelt drücken!"])); } }
+    if (st.shake > 0) st.shake -= dt;
+    zoneEl.style.left = (st.zc - st.zone / 2) * 100 + "%"; zoneEl.style.width = st.zone * 100 + "%"; ptrEl.style.left = st.pos * 100 + "%";
+    zoneEl.classList.toggle("flex", st.flex > 0);
+    bar.style.width = Math.max(0, 100 - st.t / limit * 100) + "%";
+    draw();
+    if (st.b <= -1) return finish(false);
+    if (st.t >= limit) return finish(st.b > 0);
+    requestAnimationFrame(loop);
+  }
+  function draw() {
+    const W = cv.width, H = cv.height; g.clearRect(0, 0, W, H);
+    g.fillStyle = "#3a2a1c"; g.fillRect(0, H * .72, W, H * .28); g.fillStyle = "#5a4028"; g.fillRect(0, H * .7, W, 10); // the table
+    const ang = st.b * 1.0, cx = W / 2 + (st.shake > 0 ? (Math.random() - .5) * 6 : 0), cy = H * .66, len = H * .5;
+    const hx = cx + Math.sin(ang) * len * .55, hy = cy - Math.cos(ang) * len * .9;
+    // his arm (left, huge, tanned, a tattoo), your arm (right, pale, a watch)
+    g.lineCap = "round";
+    g.strokeStyle = "#b8865c"; g.lineWidth = 58; g.beginPath(); g.moveTo(cx - W * .3, cy + 8); g.lineTo(hx - 6, hy + 6); g.stroke();
+    g.strokeStyle = "#c79670"; g.lineWidth = 40; g.beginPath(); g.moveTo(cx - W * .3, cy + 8); g.lineTo(hx - 6, hy + 6); g.stroke();
+    g.save(); g.translate((cx - W * .3 + hx) / 2 - 10, (cy + hy) / 2 + 4); g.rotate(Math.atan2(hy - cy, hx - cx + W * .3)); g.fillStyle = "#1d4a7a"; g.font = "800 16px sans-serif"; g.textAlign = "center"; g.fillText("♥ MAMA", 0, 6); g.restore();
+    g.strokeStyle = "#f1d2b6"; g.lineWidth = 30; g.beginPath(); g.moveTo(cx + W * .3, cy + 8); g.lineTo(hx + 6, hy + 6); g.stroke();
+    g.fillStyle = "#222"; const wx = cx + W * .3 + (hx - cx - W * .3) * .7, wy = cy + 8 + (hy - cy - 8) * .7; g.beginPath(); g.arc(wx, wy, 9, 0, 7); g.fill(); g.fillStyle = "#9cf"; g.beginPath(); g.arc(wx, wy, 5, 0, 7); g.fill();
+    g.fillStyle = "#d9a27c"; g.beginPath(); g.arc(hx, hy, 26, 0, 7); g.fill(); g.fillStyle = "#e7bd9a"; g.beginPath(); g.arc(hx + 4, hy - 2, 16, 0, 7); g.fill(); // the clasped hands
+    // who is winning
+    g.fillStyle = "#fff"; g.font = "900 22px sans-serif"; g.textAlign = "left"; g.fillText("ER", 14, 30); g.textAlign = "right"; g.fillText("DU", W - 14, 30);
+    g.fillStyle = "rgba(255,255,255,.2)"; g.fillRect(W * .2, 18, W * .6, 10); g.fillStyle = st.b >= 0 ? "#1f9d55" : "#c0322a"; const mid = W / 2; g.fillRect(Math.min(mid, mid + st.b * W * .3), 18, Math.abs(st.b) * W * .3, 10);
+    if (st.flex > 0) { g.fillStyle = "rgba(255,224,138,.9)"; g.font = "900 20px sans-serif"; g.textAlign = "center"; g.fillText("🪞 ER FLEXT · DOPPELT!", W / 2, H * .2); }
+  }
+  requestAnimationFrame(loop);
+  function finish(ok) {
+    if (st.over) return; st.over = true; run.energy = Math.max(0, run.energy - (ok ? 8 : 15)); removeEventListener("keydown", key);
+    say(ok ? pick(["Sein Handrücken liegt auf dem Tisch. Stille. Dann applaudiert der ganze Flur.", "Gewonnen! Er schaut seinen Arm an, als hätte der ihn verraten."]) : pick(["Dein Handrücken liegt auf dem Tisch. Er küsst seinen Bizeps.", "Verloren. Er sagt „Lauch“. Ganz leise. Das ist schlimmer."]));
+    setTimeout(() => { ov.remove(); done(ok); }, 1300);
+  }
 }
 
 function friendDialog(f) {
