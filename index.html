@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="hx-build" content="53">
+<meta name="hx-build" content="54">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Hospital Escape 3D</title>
 <meta name="description" content="Dein Dienst ist vorbei. Das Krankenhaus sieht das anders. Ein bissiges 3D-Fluchtspiel aus dem Klinikalltag.">
@@ -481,6 +481,12 @@ body.land.hudmin #hudMsg { display: none; }
 .pu-bar { height: 8px; background: rgba(255,255,255,.15); border-radius: 4px; overflow: hidden; } .pu-bar i { display: block; height: 100%; width: 100%; background: #f2b33d; }
 .pu-btn { appearance: none; border: 0; border-radius: 12px; padding: 22px; font: 900 22px/1 var(--display); background: #f2b33d; color: #2a2610; touch-action: manipulation; cursor: pointer; }
 .pu-btn:active { transform: scale(.97); }
+.pu-card.aw { width: min(100%, 460px); gap: 8px; } .aw-cv { width: 100%; height: auto; aspect-ratio: 2 / 1; border-radius: 10px; background: linear-gradient(#24476e, #12305a); }
+.aw-msg { font: 700 15px/1.25 var(--display); min-height: 2.5em; display: grid; place-items: center; }
+.aw-meter { position: relative; height: 26px; border-radius: 13px; background: rgba(255,255,255,.14); overflow: hidden; }
+.aw-zone { position: absolute; top: 0; bottom: 0; background: #1f9d55; border-radius: 13px; transition: left .25s, width .25s; } .aw-zone.flex { background: #f2b33d; box-shadow: 0 0 14px #f2b33d; }
+.aw-ptr { position: absolute; top: -2px; bottom: -2px; width: 6px; margin-left: -3px; background: #fff; border-radius: 3px; box-shadow: 0 0 6px rgba(0,0,0,.6); }
+@media (orientation: landscape) and (max-height: 520px) { .pu-card.aw { width: min(100%, 720px); grid-template-columns: 1.2fr 1fr; align-items: center; } .pu-card.aw > b, .pu-card.aw > small { grid-column: 1 / -1; } .pu-card.aw .aw-cv { grid-row: span 4; } }
 .endscore { background: rgba(0,0,0,.18); border-radius: 8px; padding: 10px 12px; display: grid; gap: 8px; }
 .sc-top { display: flex; gap: 12px; align-items: center; } .sc-top b { font: 900 34px/1 var(--display); } .sc-top small { display: block; font: 600 13px/1.2 var(--display); opacity: .85; }
 .sc-rank { width: 52px; height: 52px; border-radius: 10px; display: grid; place-items: center; font: 900 36px/1 var(--display); background: #f2b33d; color: #2a2610; }
@@ -682,6 +688,8 @@ body.land.hudmin #hudMsg { display: none; }
 .iv-skill { display: grid; gap: 6px; } .iv-stretch { appearance: none; border: 2px solid #1f7a8c; background: #fff; color: #1f7a8c; border-radius: 10px; font: 900 18px/1 var(--display); text-transform: uppercase; padding: 14px 10px; touch-action: manipulation; cursor: pointer; } .iv-stretch.on { background: #1f7a8c; color: #fff; } .iv-stretch[hidden], .iv-act[hidden] { display: none; } .iv-act { appearance: none; border: 0; border-radius: 10px; background: #c0322a; color: #fff; font: 900 20px/1 var(--display); text-transform: uppercase; letter-spacing: .04em; padding: 18px 10px; touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; }
 .iv-act:active { background: #8a1a12; }
 .iv-foot { display: flex; justify-content: space-between; font: 700 13px/1 var(--mono); } .iv-lost { color: #c0322a; }
+.iv-prog { display: flex; flex-wrap: wrap; gap: 3px; } .iv-prog span { font: 700 10.5px/1 var(--display); letter-spacing: .03em; padding: 4px 6px; border-radius: 10px; background: #e3e8e4; color: #6a7a72; } .iv-prog span.ok { background: #d8f0e2; color: #1f7a4a; } .iv-prog span.now { background: #1f7a8c; color: #fff; }
+.iv-act { touch-action: none; user-select: none; -webkit-user-select: none; }
 @media (orientation: landscape) and (max-height: 520px) { .iv-card { width: min(100%, 760px); grid-template-columns: 1fr 1fr; } .iv-head, .iv-msg, .iv-foot { grid-column: 1 / -1; } .iv-cv { height: 52vh; } .iv-steps { grid-template-columns: 1fr 1fr; align-content: start; } }
 
 /* night shift: found! */

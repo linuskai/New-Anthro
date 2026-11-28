@@ -1,6 +1,6 @@
 /* Hospital Escape 3D · game data (levels, people, items, dialogue content). Shared globals, loaded before world/level/game. */
 /* the version. When it changes, change it in three places: here, <meta name="hx-build"> in index.html, and CACHE in sw.js */
-const HX_BUILD = "53";
+const HX_BUILD = "54";
 /* the home-screen app sometimes starts with an old page from a cache while the scripts are new (or the other way round):
    then buttons are missing and the game hangs at the start. Clear every cache and load fresh, at most twice per tab. */
 function hxHeal(why) {
@@ -61,10 +61,10 @@ const LEVELS = [
     map: ["#####################################", "#1__v#:B:B#:::#:B:B:#:L:#:B:B:#::B::#", "#_S__#::::#:k:#:::::#:::#::w::#:::x:#", "#____#::$:#1::#::P::#:::#:::1:#::$::#", "###d###d####d####d####d####d####d####", "#.........I.........x...............#", "#.##d###.##d###.###d###.###d####d##.#", "#.#____#.#:::x#.#:::::#.##:::#::::#.#", "#b#_M__#F#:7::#O#:B:P:#.##:B:d::w:#.#", "#.#____#.#::::#.#:::::#.##:::#:x::d.#", "#.###H##.###d##.##d##^#####d####d##.#", "#..2.8.x...I...3....N..E##:w:#:::B#.#", "############l########################"] },
   { key: "ortho", short: "4 · ORTHOPÄDIE", name: "Orthopädie · 4. OG", floor: "4. OG", room: 4, env: "ortho",
     safeNames: [["UMKLEIDE", "Riecht nach Deo und Verzweiflung"]],
-    tip: "In der Orthopädie stehen die Orthopäden einfach im Flur herum, zwischen zwei Sätzen Bizeps-Curls. Lauchige Futzis wie Internisten lassen sie nicht durch. Beweise, dass du keiner bist: Proteinshake, Fachwissen, Liegestütze. Oder Schmeicheln.",
+    tip: "In der Orthopädie stehen die Orthopäden einfach im Flur herum, zwischen zwei Sätzen Bizeps-Curls. Lauchige Futzis wie Internisten lassen sie nicht durch. Beweise, dass du keiner bist: Proteinshake, Fachwissen, Armdrücken. Oder Schmeicheln.",
     objectives: [
       { id: "gates", title: "Bizeps-Bürokratie", text: () => `An den Orthopäden vorbeikommen (${bouncersCleared()}/${bouncersTotal()})`, main: true, at: "bouncer", done: () => bouncersCleared() >= bouncersTotal(),
-        brief: "Drei Orthopäden stehen im Flur herum und halten jeden für einen Internisten. Internisten kommen hier nicht durch. Zu lauchig. Beweis das Gegenteil: Shake, Liegestütze, Rotatorenmanschette oder ein ehrliches Kompliment für den Bizeps." },
+        brief: "Drei Orthopäden stehen im Flur herum und halten jeden für einen Internisten. Internisten kommen hier nicht durch. Zu lauchig. Beweis das Gegenteil: Shake, Armdrücken, Rotatorenmanschette oder ein ehrliches Kompliment für den Bizeps." },
       ],
     map: ["################l########", "#S........x.....O.......#", "####d#######d#######d####", "#:::::::#:Y:::x:#_______#", "#6::Y:::#:::::::#_____1_#", "############U############", "#..............D......w.#", "#.....#.V.........#.....^", "#............x..........#", "###U#####################", "#..x....4...O...........#", "######d########d#######U#", "#::::::::P::#:::2::::##E#", "#::0::::::::#:::::B::####", "########l################"] },
   { key: "radio", short: "3 · RADIOLOGIE", name: "Radiologie · 3. OG", floor: "3. OG", room: 3, env: "radio",

@@ -156,7 +156,7 @@ function howTo(o) {
   if (o.how) return typeof o.how === "function" ? o.how() : o.how;
   if (o.isExit || o.at === "exit") return "Grünen Treppenhaus-Schildern folgen · oder Aufzug (⇅)";
   if (o.at === "rea") return "Hin und AKTION: Herzdruckmassage im Takt tippen";
-  if (o.at === "bouncer") return "Orthopäden ansprechen: Shake, Fachwissen oder Liegestütze";
+  if (o.at === "bouncer") return "Orthopäden ansprechen: Shake, Fachwissen oder Armdrücken";
   if (o.at === "task") return (nightER() ? "In die Kabine" : "Ins Zimmer") + ", AKTION: versorgen";
   if (o.id === "survive") return nightSafe() + " = sicher · Hildegard nie aus den Augen lassen";
   const [kind, key] = (o.at || "").split(":");
