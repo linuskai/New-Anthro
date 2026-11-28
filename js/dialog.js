@@ -250,7 +250,7 @@ function pushupGame(e, done) {
       const perfect = d < st.zone * .2; st.combo = perfect ? st.combo + 1 : 0;
       let p = (perfect ? .17 : .11) * dbl * weak;
       if (st.combo >= 3) { st.combo = 0; st.adren = 1.6; p += .22; call("ADRENALIN!", "gold"); sfx.ding && sfx.ding(); }
-      st.b += p; st.shake = perfect ? .3 : .15; st.face = .4; burst(320, 170, perfect ? 8 : 4, perfect ? "#ffe08a" : "#bfe7ff"); sfx.hit && sfx.hit();
+      st.b += p; st.shake = perfect ? .3 : .15; st.face = .4; st.myPump = perfect ? 1 : .6; burst(320, 170, perfect ? 8 : 4, perfect ? "#ffe08a" : "#bfe7ff"); sfx.hit && sfx.hit();
       if (perfect) say(pick(["PERFEKT! Die Tischplatte knarzt.", "Volltreffer! Sein Grinsen rutscht weg.", "Perfekt! Irgendwo klatscht jemand."])); else if (dbl > 1) say("Doppelt! Er merkt es zu spät.");
       st.zc = .18 + Math.random() * .64; st.zone = Math.max(easy ? .15 : .12, st.zone - .005);
     } else { st.b -= .06; st.combo = 0; sfx.knock(); say(pick(["Verkrampft! Daneben.", "Zu früh. Er lacht mit dem ganzen Oberkörper.", "Daneben. Dein Arm macht ein Geräusch, das kein Arm machen sollte."])); }
@@ -275,7 +275,7 @@ function pushupGame(e, done) {
       st.pos += st.dir * dt * st.speed * (roar ? 1.8 : 1); if (st.pos > 1) { st.pos = 1; st.dir = -1; } if (st.pos < 0) { st.pos = 0; st.dir = 1; }
       st.grip = Math.min(1, st.grip + rdt * .32); // rest a moment and the grip comes back
       // his tricks: announced, then they happen
-      if (st.warn > 0) { st.warn -= rdt; if (st.warn <= 0) { st.moveT = st.move.dur; call(st.move.go, st.move.k === "flex" || st.move.k === "roar" ? "bad" : "gold"); if (st.move.k === "flex") { st.b -= .12; st.shake = .4; } if (st.move.k === "roar") tone(110, 0, .8, "sawtooth", .05, 70); } }
+      if (st.warn > 0) { st.warn -= rdt; if (st.warn <= 0) { st.moveT = st.move.dur; call(st.move.go, st.move.k === "flex" || st.move.k === "roar" ? "bad" : "gold"); if (st.move.k === "flex") { st.b -= .12; st.shake = .4; st.hisPump = 1.4; } if (st.move.k === "roar") tone(110, 0, .8, "sawtooth", .05, 70); } }
       else if (st.moveT > 0) { st.moveT -= rdt; if (st.moveT <= 0) st.move = null; }
       else if ((st.nextMove -= rdt) <= 0) { st.move = pick(MOVES); st.warn = 1; st.nextMove = 3.5 + Math.random() * 2.5; say(st.move.warn); }
       const resting = st.move && (st.move.k === "shake" || st.move.k === "selfie") && st.moveT > 0;
@@ -295,18 +295,46 @@ function pushupGame(e, done) {
     draw();
     requestAnimationFrame(loop);
   }
-  function arm(x0, y0, x1, y1, w, skin, shade, opts = {}) {
-    // upper arm from the shoulder down to the elbow on the table, forearm up to the hands
-    const ex = opts.ex, ey = 296;
-    g.lineCap = "round";
-    g.strokeStyle = shade; g.lineWidth = w * 1.25; g.beginPath(); g.moveTo(x0, y0); g.lineTo(ex, ey); g.stroke();
-    g.strokeStyle = skin; g.lineWidth = w * 1.1; g.beginPath(); g.moveTo(x0, y0); g.lineTo(ex, ey); g.stroke();
-    g.strokeStyle = shade; g.lineWidth = w + 6; g.beginPath(); g.moveTo(ex, ey); g.lineTo(x1, y1); g.stroke();
-    g.strokeStyle = skin; g.lineWidth = w; g.beginPath(); g.moveTo(ex, ey); g.lineTo(x1, y1); g.stroke();
-    if (opts.veins > 0) { g.strokeStyle = `rgba(80,110,170,${opts.veins})`; g.lineWidth = 2.5; for (let k = 0; k < 3; k++) { g.beginPath(); const t0 = .25 + k * .15; g.moveTo(ex + (x1 - ex) * t0 - 6 + k * 5, ey + (y1 - ey) * t0); g.quadraticCurveTo(ex + (x1 - ex) * (t0 + .1) + 8, ey + (y1 - ey) * (t0 + .08), ex + (x1 - ex) * (t0 + .2) - 4, ey + (y1 - ey) * (t0 + .2)); g.stroke(); } }
-    if (opts.tattoo) { g.save(); g.translate(ex + (x1 - ex) * .45, ey + (y1 - ey) * .45); g.rotate(Math.atan2(y1 - ey, x1 - ex)); g.fillStyle = "#1d4a7a"; g.font = "900 17px sans-serif"; g.textAlign = "center"; g.fillText("♥ MAMA", 0, 6); g.restore(); }
-    if (opts.watch) { const wx = ex + (x1 - ex) * .78, wy = ey + (y1 - ey) * .78; g.fillStyle = "#222"; g.beginPath(); g.arc(wx, wy, 11, 0, 7); g.fill(); g.fillStyle = "#9cf"; g.beginPath(); g.arc(wx, wy, 6, 0, 7); g.fill(); }
-    g.fillStyle = "#cfd6d0"; g.beginPath(); g.ellipse(ex, ey + 8, 26, 9, 0, 0, 7); g.fill(); // elbow pad
+  // one limb segment as a filled outline: tapered width, muscle bulges on the outer and inner side, rounded shading
+  function limb(ax, ay, bx, by, w0, w1, outX, outY, bulgeOut, bulgeIn, skin, shade, light) {
+    const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L; let nx = -uy, ny = ux; if (nx * outX + ny * outY < 0) { nx = -nx; ny = -ny; }
+    const N = 18, top = [], bot = [];
+    for (let k = 0; k <= N; k++) { const t = k / N, h = (w0 + (w1 - w0) * t) / 2, px = ax + dx * t, py = ay + dy * t, o = h + bulgeOut(t), q = h + bulgeIn(t); top.push([px + nx * o, py + ny * o]); bot.push([px - nx * q, py - ny * q]); }
+    const mx = (ax + bx) / 2, my = (ay + by) / 2, gw = Math.max(w0, w1) * .75, gr = g.createLinearGradient(mx + nx * gw, my + ny * gw, mx - nx * gw, my - ny * gw);
+    gr.addColorStop(0, light); gr.addColorStop(.35, skin); gr.addColorStop(1, shade);
+    g.fillStyle = gr; g.beginPath(); g.moveTo(top[0][0], top[0][1]); for (const p of top) g.lineTo(p[0], p[1]); for (let k = bot.length - 1; k >= 0; k--) g.lineTo(bot[k][0], bot[k][1]); g.closePath(); g.fill();
+    g.strokeStyle = "rgba(60,30,15,.35)"; g.lineWidth = 2; g.stroke();
+    return { at: (t, side) => { const h = (w0 + (w1 - w0) * t) / 2, o = side >= 0 ? (h + bulgeOut(t)) * side : (h + bulgeIn(t)) * side; return [ax + dx * t + nx * o, ay + dy * t + ny * o]; }, nx, ny, ang: Math.atan2(dy, dx) };
+  }
+  const hump = (a, b, amp) => t => t < a || t > b ? 0 : amp * Math.sin(Math.PI * (t - a) / (b - a));
+  const sumOf = (...fs) => t => fs.reduce((v, f) => v + f(t), 0);
+  // a whole arm: shoulder off-screen, upper arm down to the elbow on the pad, forearm up to the fist.
+  // strain swells the biceps and the forearm, pump is the pop right after a push, tremor makes it shake when it is close.
+  function arm(o) {
+    const { sx, sy, ex, hx, hy, w, side, skin, shade, light, strain, pump } = o, ey = 290, k = 1 + strain * .35 + pump * .5;
+    g.fillStyle = "rgba(0,0,0,.25)"; g.beginPath(); g.ellipse(ex, ey + 12, w * .9, 8, 0, 0, 7); g.fill();
+    g.fillStyle = "#cfd6d0"; g.beginPath(); g.ellipse(ex, ey + 9, w * .62, 9, 0, 0, 7); g.fill(); // elbow pad
+    const up = limb(sx, sy, ex, ey, w * 1.25, w * .9, 0, -1, sumOf(hump(.3, .92, w * .48 * k), hump(.05, .3, w * .15)), hump(.15, .7, w * .1), skin, shade, light); // biceps on top, triceps below
+    const fore = limb(ex, ey, hx, hy, w * 1.02, w * .64, side, 0, hump(.04, .55, w * .2 * k), hump(.1, .45, w * .08 * k), skin, shade, light); // forearm, thick near the elbow
+    g.fillStyle = skin; g.beginPath(); g.arc(ex, ey - 2, w * .48, 0, 7); g.fill(); // the elbow joint covers the seam
+    // muscle definition: the groove under the biceps and the line down the forearm, deeper with strain
+    g.strokeStyle = `rgba(70,35,15,${.18 + strain * .3})`; g.lineWidth = 2.5; g.lineCap = "round";
+    g.beginPath(); for (let t = .3; t <= .82; t += .04) { const p = up.at(t, .25); t === .3 ? g.moveTo(p[0], p[1]) : g.lineTo(p[0], p[1]); } g.stroke();
+    g.beginPath(); for (let t = .08; t <= .6; t += .04) { const p = fore.at(t, .3); t === .08 ? g.moveTo(p[0], p[1]) : g.lineTo(p[0], p[1]); } g.stroke();
+    // shine along the top of the biceps
+    g.strokeStyle = `rgba(255,240,220,${.25 + strain * .2})`; g.lineWidth = 4; g.beginPath(); for (let t = .3; t <= .75; t += .05) { const p = up.at(t, .7); t === .3 ? g.moveTo(p[0], p[1]) : g.lineTo(p[0], p[1]); } g.stroke();
+    // veins pulse with the heartbeat once it gets hard
+    if (o.veins) { const beat = .5 + .5 * Math.sin(st.crowd * (8 + strain * 6)); g.strokeStyle = `rgba(70,100,170,${Math.min(.85, .15 + strain * .6) * (.6 + .4 * beat)})`; g.lineWidth = 2 + strain * 1.5;
+      for (const [t0, off] of [[.12, .1], [.3, -.2], [.18, .45]]) { g.beginPath(); for (let t = t0; t <= t0 + .4; t += .04) { const p = fore.at(t, off + Math.sin(t * 22 + t0 * 9) * .12); t === t0 ? g.moveTo(p[0], p[1]) : g.lineTo(p[0], p[1]); } g.stroke(); }
+      g.beginPath(); for (let t = .35; t <= .8; t += .05) { const p = up.at(t, -.1 + Math.sin(t * 15) * .1); t === .35 ? g.moveTo(p[0], p[1]) : g.lineTo(p[0], p[1]); } g.stroke(); }
+    // clothes at the shoulder: his tank top, your rolled-up white coat
+    const c0 = up.at(0, 1.25), c1 = up.at(o.sleeve, 1.25), c2 = up.at(o.sleeve, -1.25), c3 = up.at(0, -1.25);
+    g.fillStyle = o.cloth; g.beginPath(); g.moveTo(c0[0], c0[1]); g.lineTo(c1[0], c1[1]); g.lineTo(c2[0], c2[1]); g.lineTo(c3[0], c3[1]); g.closePath(); g.fill();
+    g.strokeStyle = o.clothLine; g.lineWidth = 3; g.beginPath(); g.moveTo(c1[0], c1[1]); g.lineTo(c2[0], c2[1]); g.stroke();
+    if (o.tattoo) { const p = fore.at(.42, 0); g.save(); g.translate(p[0], p[1]); g.rotate(fore.ang); g.fillStyle = "rgba(29,74,122,.85)"; g.font = "900 15px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("♥ MAMA", 0, 0); g.restore(); }
+    if (o.watch) { const p = fore.at(.86, 0); g.save(); g.translate(p[0], p[1]); g.rotate(fore.ang); g.fillStyle = "#2a2a2a"; g.fillRect(-6, -w * .36, 12, w * .72); g.fillStyle = "#222"; g.beginPath(); g.arc(0, 0, 10, 0, 7); g.fill(); g.fillStyle = "#9cf"; g.beginPath(); g.arc(0, 0, 6.5, 0, 7); g.fill(); g.restore(); }
+    // sweat drops sit on the skin and slide
+    if (strain > .3 && Math.random() < .08) { const p = up.at(.3 + Math.random() * .5, .9); burst(p[0], p[1], 1, "rgba(200,235,255,.9)", .6); }
   }
   function face(im, x, y, r, tilt, ring, label) {
     g.save(); g.translate(x, y); g.rotate(tilt); g.fillStyle = ring; g.beginPath(); g.arc(0, 0, r + 4, 0, 7); g.fill(); g.fillStyle = "#24476e"; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
@@ -327,13 +355,20 @@ function pushupGame(e, done) {
     g.fillStyle = "#2a1c12"; for (const x of [W * .5 - 40, W * .5 + 40]) { g.beginPath(); g.arc(x, 270, 8, 0, 7); g.fill(); g.fillRect(x - 3, 270, 6, 22); } // grip pegs
     // the arms: the clasped hands lean towards whoever is losing
     const ang = st.b * 1.0, cx = W / 2, cy = 296, len = 165, hx = cx + Math.sin(ang) * len, hy = cy - Math.cos(ang) * len;
-    const strain = Math.max(0, -st.b) + (st.move && st.move.k === "flex" && st.moveT > 0 ? .6 : 0);
-    arm(-30, 215, hx - 12, hy + 14, 50, "#c79670", "#9a6c48", { ex: cx - 58, veins: Math.min(.8, .2 + strain), tattoo: true });
-    arm(W + 30, 225, hx + 12, hy + 14, 36, "#f1d2b6", "#cfae94", { ex: cx + 58, watch: true });
-    // the clasped hands: his big fist wrapped round yours, knuckles drawn in
-  g.save(); g.translate(hx, hy); g.rotate(ang); g.fillStyle = "#e7bd9a"; g.beginPath(); g.ellipse(10, -4, 24, 28, 0, 0, 7); g.fill(); g.fillStyle = "#b0805a"; g.beginPath(); g.ellipse(-10, 0, 30, 32, 0, 0, 7); g.fill();
-  g.strokeStyle = "#8a5c3a"; g.lineWidth = 3; for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(4, -22 + k * 13, 7, -1.2, 1.2); g.stroke(); } g.restore();
-    if (Math.random() < .06 + strain * .1) burst(hx - 30, hy - 20, 1, "#bfe7ff", 2); // sweat
+    const flexing = st.move && st.move.k === "flex" && st.moveT > 0, close = 1 - Math.min(1, Math.abs(st.b) * 1.2);
+    const strain = Math.min(1, .35 + Math.max(0, -st.b) * .7 + (flexing ? .5 : 0)), myStrain = Math.min(1, .25 + Math.max(0, -st.b) * .8 + (st.adren > 0 ? .4 : 0));
+    const trem = (1.5 + (1 - close) * 0 + close * 2.5 + (flexing ? 3 : 0)), jx = (Math.random() - .5) * trem, jy = (Math.random() - .5) * trem, breathe = Math.sin(st.crowd * 2.2) * 3;
+    const fx = hx + jx, fy = hy + jy;
+    arm({ sx: -40, sy: 205 + breathe, ex: cx - 56, hx: fx - 12, hy: fy + 16, w: 54, side: -1, skin: "#c79670", shade: "#7e5434", light: "#e2b48c", strain, pump: st.hisPump || 0, veins: true, tattoo: true, sleeve: .16, cloth: "#2b2b30", clothLine: "#4a4a52" });
+    arm({ sx: W + 40, sy: 222 - breathe, ex: cx + 56, hx: fx + 12, hy: fy + 16, w: 38, side: 1, skin: "#f1d2b6", shade: "#c49c80", light: "#fff0e2", strain: myStrain, pump: st.myPump || 0, veins: myStrain > .5, watch: true, sleeve: .26, cloth: "#f4f6f8", clothLine: "#c8d0d8" });
+    // the clasped hands: his big fist wrapped round yours, knuckles and a thumb on top
+    g.save(); g.translate(fx, fy); g.rotate(ang * .9);
+    g.fillStyle = "#f1d2b6"; g.beginPath(); g.ellipse(12, -2, 23, 27, 0, 0, 7); g.fill(); g.strokeStyle = "rgba(90,50,25,.35)"; g.lineWidth = 2; g.stroke();
+    const fg = g.createRadialGradient(-18, -10, 4, -10, 0, 36); fg.addColorStop(0, "#dcae84"); fg.addColorStop(1, "#8e5f3c"); g.fillStyle = fg; g.beginPath(); g.ellipse(-10, 0, 30, 33, 0, 0, 7); g.fill(); g.stroke();
+    g.strokeStyle = "#6e4426"; g.lineWidth = 3; for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(8, -24 + k * 14, 7, -1.3, 1.3); g.stroke(); }
+    g.fillStyle = "#b07a52"; g.beginPath(); g.ellipse(-4, -30, 9, 15, -.5, 0, 7); g.fill(); g.stroke(); // his thumb
+    g.restore();
+    if (st.hisPump > 0) st.hisPump = Math.max(0, st.hisPump - .05); if (st.myPump > 0) st.myPump = Math.max(0, st.myPump - .06);
     for (const q of st.parts) { g.globalAlpha = Math.min(1, q.t * 2); g.fillStyle = q.col; g.beginPath(); g.arc(q.x, q.y, q.r, 0, 7); g.fill(); } g.globalAlpha = 1;
     // faces and the balance bar
     const tilt = st.face > 0 ? Math.sin(st.face * 40) * .08 : 0;
