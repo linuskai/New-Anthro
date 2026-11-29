@@ -211,69 +211,178 @@ function duelGame(e, done) {
   ov.querySelector(".pu-btn").addEventListener("pointerdown", hit);
   const key = ev => { if (ev.key === " " || ev.key === "Enter" || ev.key.toLowerCase() === "e") hit(ev); }; addEventListener("keydown", key);
 }
-// arm wrestling with an orthopaedist: timing, not mashing. He pushes all the time. You only push when you hit the green.
-// Now and then he admires himself in the mirror: then every good push counts double.
+// arm wrestling with an orthopaedist, best of three.
+// You push only when you tap in the green; every push costs grip, resting brings it back, mashing leaves you weak.
+// Three perfect pushes in a row: adrenaline. He has tricks, and he announces them a second early.
 function pushupGame(e, done) {
-  const easy = settings.diff === "easy", limit = 22;
-  const st = { b: 0, t: 0, pos: 0, dir: 1, speed: easy ? 1.05 : 1.35, zone: easy ? .26 : .2, zc: .5, flex: 0, nextFlex: 4 + Math.random() * 3, shake: 0, over: false, said: 0, combo: 0 };
+  const easy = settings.diff === "easy", name = (e && e.name) || "Der Orthopäde";
+  const st = { round: 1, wins: 0, losses: 0, b: 0, t: 0, pos: 0, dir: 1, speed: easy ? 1 : 1.25, zone: easy ? .24 : .19, zc: .5,
+    grip: 1, combo: 0, adren: 0, move: null, moveT: 0, warn: 0, nextMove: 3 + Math.random() * 2, shake: 0, over: false, pause: 1.6, parts: [], crowd: 0, face: 0 };
+  const MOVES = [
+    { k: "flex", warn: "💪 Er spannt den Bizeps an …", go: "BIZEPS-FLEX! Halt dagegen!", dur: 1.4 },
+    { k: "shake", warn: "🥤 Er greift mit links nach dem Shake …", go: "Er trinkt! Jetzt zählt alles doppelt!", dur: 1.8 },
+    { k: "roar", warn: "😤 Er holt tief Luft …", go: "URSCHREI! Der Zeiger rast!", dur: 1.6 },
+    { k: "selfie", warn: "📱 Er zückt das Handy …", go: "Selfie im Spiegel! Doppelt drücken!", dur: 1.6 },
+  ];
   const ov = document.createElement("div"); ov.id = "pushup";
-  ov.innerHTML = `<div class="pu-card aw"><b>ARMDRÜCKEN</b><small>Tippe, wenn der Zeiger im grünen Feld ist. Daneben = verkrampft. Er drückt die ganze Zeit.</small>
-    <canvas class="aw-cv" width="600" height="300"></canvas><div class="aw-msg">Er grinst. Er hat noch nicht mal angefangen.</div>
-    <div class="aw-meter"><i class="aw-zone"></i><i class="aw-ptr"></i></div><div class="pu-bar"><i></i></div><button type="button" class="pu-btn">💪 DRÜCKEN</button></div>`;
+  ov.innerHTML = `<div class="pu-card aw"><div class="aw-top"><b>ARMDRÜCKEN</b><span class="aw-score"></span></div>
+    <div class="aw-stage"><canvas class="aw-cv" width="640" height="360"></canvas><div class="aw-call" hidden></div></div>
+    <div class="aw-msg">Ellbogen auf den Tisch. Er grinst. Er hat noch nicht mal angefangen.</div>
+    <div class="aw-meter"><i class="aw-zone"></i><i class="aw-ptr"></i></div>
+    <div class="aw-grip"><span>GRIFF</span><div><i></i></div><em class="aw-combo"></em></div>
+    <button type="button" class="pu-btn">💪 DRÜCKEN</button></div>`;
   document.body.appendChild(ov); mode = "dialog"; clearInputs();
-  const cv = ov.querySelector(".aw-cv"), g = cv.getContext("2d"), msgEl = ov.querySelector(".aw-msg"), zoneEl = ov.querySelector(".aw-zone"), ptrEl = ov.querySelector(".aw-ptr"), bar = ov.querySelector(".pu-bar i");
+  ov.st = st;
+  const card = ov.querySelector(".pu-card"), cv = ov.querySelector(".aw-cv"), g = cv.getContext("2d"), msgEl = ov.querySelector(".aw-msg"), callEl = ov.querySelector(".aw-call"),
+    zoneEl = ov.querySelector(".aw-zone"), ptrEl = ov.querySelector(".aw-ptr"), gripEl = ov.querySelector(".aw-grip i"), comboEl = ov.querySelector(".aw-combo"), scoreEl = ov.querySelector(".aw-score");
   const say = t => { msgEl.textContent = t; };
+  const call = (t, cls) => { callEl.textContent = t; callEl.className = "aw-call " + (cls || ""); callEl.hidden = false; callEl.style.animation = "none"; void callEl.offsetWidth; callEl.style.animation = ""; clearTimeout(call.t); call.t = setTimeout(() => { callEl.hidden = true; }, 1100); };
+  const score = () => { scoreEl.innerHTML = `RUNDE ${st.round} · <b class="me">${"●".repeat(st.wins)}${"○".repeat(2 - st.wins)}</b> DU · ER <b class="him">${"●".repeat(st.losses)}${"○".repeat(2 - st.losses)}</b>`; };
+  // the two faces, rendered from the game's own people
+  const imgOf = sp => { const u = sp && typeof portraitFor === "function" ? portraitFor(sp) : null; if (!u) return null; const im = new Image(); im.src = u; return im; };
+  const hisImg = imgOf(e && e.person && e.person.sp), myImg = imgOf(typeof PLAYER_SP !== "undefined" ? PLAYER_SP : null);
+  const burst = (x, y, n, col, sp = 3) => { for (let k = 0; k < n; k++) st.parts.push({ x, y, vx: (Math.random() - .5) * sp * 60, vy: -Math.random() * sp * 50, t: .6 + Math.random() * .5, col, r: 2 + Math.random() * 3 }); };
   const push = ev => {
-    if (ev) ev.preventDefault(); if (st.over) return;
-    const d = Math.abs(st.pos - st.zc), inZone = d < st.zone / 2, mult = st.flex > 0 ? 2 : 1;
-    if (inZone) { const perfect = d < st.zone * .18; st.b += (perfect ? .2 : .13) * mult; st.combo++; st.shake = .25; sfx.hit && sfx.hit(); if (perfect) say(pick(["KRAFT! Die Tischplatte knarzt.", "Perfekt! Sein Bizeps zittert.", "Volltreffer! Er hört auf zu grinsen."])); else if (st.flex > 0) say("Er schaut in den Spiegel. Du drückst doppelt!"); else if (st.combo % 3 === 0) say(pick(["Er schwitzt. Proteinschweiß.", "„Das… war Aufwärmen.“", "Die Pflege schaut zu. Jemand wettet auf dich. Für einen Kaffee."]));
-      st.zc = .2 + Math.random() * .6; st.zone = Math.max(easy ? .17 : .13, st.zone - .006); }
-    else { st.b -= .07; st.combo = 0; sfx.knock(); say(pick(["Verkrampft! Daneben.", "Zu früh. Er lacht. Mit dem ganzen Oberkörper.", "Daneben. Dein Arm macht ein Geräusch, das kein Arm machen sollte."])); }
-    if (st.b >= 1) finish(true);
+    if (ev) ev.preventDefault(); if (st.over || st.pause > 0) return;
+    const d = Math.abs(st.pos - st.zc), inZone = d < st.zone / 2, dbl = st.move && (st.move.k === "shake" || st.move.k === "selfie") && st.moveT > 0 ? 2 : 1;
+    const weak = st.grip < .25 ? .45 : 1; st.grip = Math.max(0, st.grip - .11);
+    if (inZone) {
+      const perfect = d < st.zone * .2; st.combo = perfect ? st.combo + 1 : 0;
+      let p = (perfect ? .17 : .11) * dbl * weak;
+      if (st.combo >= 3) { st.combo = 0; st.adren = 1.6; p += .22; call("ADRENALIN!", "gold"); sfx.ding && sfx.ding(); }
+      st.b += p; st.shake = perfect ? .3 : .15; st.face = .4; st.myPump = perfect ? 1 : .6; burst(320, 170, perfect ? 8 : 4, perfect ? "#ffe08a" : "#bfe7ff"); sfx.hit && sfx.hit();
+      if (perfect) say(pick(["PERFEKT! Die Tischplatte knarzt.", "Volltreffer! Sein Grinsen rutscht weg.", "Perfekt! Irgendwo klatscht jemand."])); else if (dbl > 1) say("Doppelt! Er merkt es zu spät.");
+      st.zc = .18 + Math.random() * .64; st.zone = Math.max(easy ? .15 : .12, st.zone - .005);
+    } else { st.b -= .06; st.combo = 0; sfx.knock(); say(pick(["Verkrampft! Daneben.", "Zu früh. Er lacht mit dem ganzen Oberkörper.", "Daneben. Dein Arm macht ein Geräusch, das kein Arm machen sollte."])); }
+    if (st.grip < .25) say("Griff weg! Kurz nicht drücken, Luft holen.");
   };
   ov.querySelector(".pu-btn").addEventListener("pointerdown", push);
   const key = ev => { if (ev.key === " " || ev.key === "Enter" || ev.key.toLowerCase() === "e") push(ev); }; addEventListener("keydown", key);
+  function endRound(won) {
+    if (won) st.wins++; else st.losses++; score(); st.pause = 2; st.move = null; st.warn = 0;
+    call(won ? "RUNDE FÜR DICH!" : "RUNDE FÜR IHN", won ? "good" : "bad"); (won ? sfx.ding : sfx.knock)();
+    say(won ? pick(["Sein Handrücken knallt auf den Tisch. Der Flur johlt.", "Gewonnen! Er schaut seinen Arm an wie einen Verräter."]) : pick(["Dein Handrücken liegt auf dem Tisch. Er küsst seinen Bizeps.", "Verloren. Er sagt „Lauch“. Ganz leise. Das ist schlimmer."]));
+    if (st.wins >= 2 || st.losses >= 2) return setTimeout(() => finish(st.wins >= 2), 1400);
+    setTimeout(() => { st.round++; st.b = 0; st.t = 0; st.grip = 1; st.zone = easy ? .24 : .19; st.speed += .12; st.nextMove = 2.5 + Math.random() * 2; score(); say(st.round === 3 ? "Entscheidungsrunde. Er zieht das Stirnband fester." : "Nächste Runde. Er schüttelt den Arm aus. Bedrohlich."); call("RUNDE " + st.round); }, 1500);
+  }
   let last = performance.now();
   function loop(now) {
-    if (st.over || !ov.isConnected) return; const dt = Math.min(.05, (now - last) / 1000); last = now; st.t += dt;
-    st.pos += st.dir * dt * st.speed; if (st.pos > 1) { st.pos = 1; st.dir = -1; } if (st.pos < 0) { st.pos = 0; st.dir = 1; }
-    st.speed += dt * .015; // he gets nervous, so does the pointer
-    // his steady push, stronger as the clock runs, nothing while he admires himself
-    if (st.flex > 0) { st.flex -= dt; if (st.flex <= 0) say("Er ist zurück. Und sauer."); }
-    else { st.b -= dt * (easy ? .085 : .11) * (1 + st.t / 30); st.nextFlex -= dt;
-      if (st.nextFlex <= 0) { st.flex = 1.6; st.nextFlex = 5 + Math.random() * 3; say(pick(["Er schaut in die Glastür und flext. Jetzt!", "Er bewundert seinen Bizeps im Spiegel. JETZT drücken!", "Er macht ein Selfie mit der freien Hand. Doppelt drücken!"])); } }
-    if (st.shake > 0) st.shake -= dt;
+    if (st.over || !ov.isConnected) return; const rdt = Math.min(.25, (now - last) / 1000), dt = Math.min(.05, rdt); last = now;
+    if (st.pause > 0) { st.pause -= rdt; }
+    else {
+      st.t += dt;
+      const roar = st.move && st.move.k === "roar" && st.moveT > 0;
+      st.pos += st.dir * dt * st.speed * (roar ? 1.8 : 1); if (st.pos > 1) { st.pos = 1; st.dir = -1; } if (st.pos < 0) { st.pos = 0; st.dir = 1; }
+      st.grip = Math.min(1, st.grip + rdt * .32); // rest a moment and the grip comes back
+      // his tricks: announced, then they happen
+      if (st.warn > 0) { st.warn -= rdt; if (st.warn <= 0) { st.moveT = st.move.dur; call(st.move.go, st.move.k === "flex" || st.move.k === "roar" ? "bad" : "gold"); if (st.move.k === "flex") { st.b -= .12; st.shake = .4; st.hisPump = 1.4; } if (st.move.k === "roar") tone(110, 0, .8, "sawtooth", .05, 70); } }
+      else if (st.moveT > 0) { st.moveT -= rdt; if (st.moveT <= 0) st.move = null; }
+      else if ((st.nextMove -= rdt) <= 0) { st.move = pick(MOVES); st.warn = 1; st.nextMove = 3.5 + Math.random() * 2.5; say(st.move.warn); }
+      const resting = st.move && (st.move.k === "shake" || st.move.k === "selfie") && st.moveT > 0;
+      const flexing = st.move && st.move.k === "flex" && st.moveT > 0;
+      if (!resting) st.b -= dt * (easy ? .075 : .1) * (1 + st.t / 25 + (st.round - 1) * .15) * (flexing ? 1.8 : 1);
+      if (st.adren > 0) { st.adren -= rdt; st.b += dt * .06; }
+      if (st.b >= 1) endRound(true); else if (st.b <= -1) endRound(false); else if (st.t > 24) endRound(st.b > 0);
+    }
+    if (st.shake > 0) st.shake -= rdt; if (st.face > 0) st.face -= rdt;
+    st.crowd += rdt;
+    for (const q of st.parts) { q.t -= rdt; q.x += q.vx * rdt; q.y += q.vy * rdt; q.vy += 260 * rdt; } st.parts = st.parts.filter(q => q.t > 0);
     zoneEl.style.left = (st.zc - st.zone / 2) * 100 + "%"; zoneEl.style.width = st.zone * 100 + "%"; ptrEl.style.left = st.pos * 100 + "%";
-    zoneEl.classList.toggle("flex", st.flex > 0);
-    bar.style.width = Math.max(0, 100 - st.t / limit * 100) + "%";
+    zoneEl.classList.toggle("flex", !!(st.move && st.moveT > 0 && (st.move.k === "shake" || st.move.k === "selfie")));
+    gripEl.style.width = st.grip * 100 + "%"; gripEl.className = st.grip < .25 ? "low" : "";
+    comboEl.textContent = st.combo ? "PERFEKT ×" + st.combo : st.adren > 0 ? "🔥 ADRENALIN" : "";
+    card.classList.toggle("quake", st.shake > .2);
     draw();
-    if (st.b <= -1) return finish(false);
-    if (st.t >= limit) return finish(st.b > 0);
     requestAnimationFrame(loop);
   }
-  function draw() {
-    const W = cv.width, H = cv.height; g.clearRect(0, 0, W, H);
-    g.fillStyle = "#3a2a1c"; g.fillRect(0, H * .72, W, H * .28); g.fillStyle = "#5a4028"; g.fillRect(0, H * .7, W, 10); // the table
-    const ang = st.b * 1.0, cx = W / 2 + (st.shake > 0 ? (Math.random() - .5) * 6 : 0), cy = H * .66, len = H * .5;
-    const hx = cx + Math.sin(ang) * len * .55, hy = cy - Math.cos(ang) * len * .9;
-    // his arm (left, huge, tanned, a tattoo), your arm (right, pale, a watch)
-    g.lineCap = "round";
-    g.strokeStyle = "#b8865c"; g.lineWidth = 58; g.beginPath(); g.moveTo(cx - W * .3, cy + 8); g.lineTo(hx - 6, hy + 6); g.stroke();
-    g.strokeStyle = "#c79670"; g.lineWidth = 40; g.beginPath(); g.moveTo(cx - W * .3, cy + 8); g.lineTo(hx - 6, hy + 6); g.stroke();
-    g.save(); g.translate((cx - W * .3 + hx) / 2 - 10, (cy + hy) / 2 + 4); g.rotate(Math.atan2(hy - cy, hx - cx + W * .3)); g.fillStyle = "#1d4a7a"; g.font = "800 16px sans-serif"; g.textAlign = "center"; g.fillText("♥ MAMA", 0, 6); g.restore();
-    g.strokeStyle = "#f1d2b6"; g.lineWidth = 30; g.beginPath(); g.moveTo(cx + W * .3, cy + 8); g.lineTo(hx + 6, hy + 6); g.stroke();
-    g.fillStyle = "#222"; const wx = cx + W * .3 + (hx - cx - W * .3) * .7, wy = cy + 8 + (hy - cy - 8) * .7; g.beginPath(); g.arc(wx, wy, 9, 0, 7); g.fill(); g.fillStyle = "#9cf"; g.beginPath(); g.arc(wx, wy, 5, 0, 7); g.fill();
-    g.fillStyle = "#d9a27c"; g.beginPath(); g.arc(hx, hy, 26, 0, 7); g.fill(); g.fillStyle = "#e7bd9a"; g.beginPath(); g.arc(hx + 4, hy - 2, 16, 0, 7); g.fill(); // the clasped hands
-    // who is winning
-    g.fillStyle = "#fff"; g.font = "900 22px sans-serif"; g.textAlign = "left"; g.fillText("ER", 14, 30); g.textAlign = "right"; g.fillText("DU", W - 14, 30);
-    g.fillStyle = "rgba(255,255,255,.2)"; g.fillRect(W * .2, 18, W * .6, 10); g.fillStyle = st.b >= 0 ? "#1f9d55" : "#c0322a"; const mid = W / 2; g.fillRect(Math.min(mid, mid + st.b * W * .3), 18, Math.abs(st.b) * W * .3, 10);
-    if (st.flex > 0) { g.fillStyle = "rgba(255,224,138,.9)"; g.font = "900 20px sans-serif"; g.textAlign = "center"; g.fillText("🪞 ER FLEXT · DOPPELT!", W / 2, H * .2); }
+  // one limb segment as a filled outline: tapered width, muscle bulges on the outer and inner side, rounded shading
+  function limb(ax, ay, bx, by, w0, w1, outX, outY, bulgeOut, bulgeIn, skin, shade, light) {
+    const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L; let nx = -uy, ny = ux; if (nx * outX + ny * outY < 0) { nx = -nx; ny = -ny; }
+    const N = 18, top = [], bot = [];
+    for (let k = 0; k <= N; k++) { const t = k / N, h = (w0 + (w1 - w0) * t) / 2, px = ax + dx * t, py = ay + dy * t, o = h + bulgeOut(t), q = h + bulgeIn(t); top.push([px + nx * o, py + ny * o]); bot.push([px - nx * q, py - ny * q]); }
+    const mx = (ax + bx) / 2, my = (ay + by) / 2, gw = Math.max(w0, w1) * .75, gr = g.createLinearGradient(mx + nx * gw, my + ny * gw, mx - nx * gw, my - ny * gw);
+    gr.addColorStop(0, light); gr.addColorStop(.35, skin); gr.addColorStop(1, shade);
+    g.fillStyle = gr; g.beginPath(); g.moveTo(top[0][0], top[0][1]); for (const p of top) g.lineTo(p[0], p[1]); for (let k = bot.length - 1; k >= 0; k--) g.lineTo(bot[k][0], bot[k][1]); g.closePath(); g.fill();
+    g.strokeStyle = "rgba(60,30,15,.35)"; g.lineWidth = 2; g.stroke();
+    return { at: (t, side) => { const h = (w0 + (w1 - w0) * t) / 2, o = side >= 0 ? (h + bulgeOut(t)) * side : (h + bulgeIn(t)) * side; return [ax + dx * t + nx * o, ay + dy * t + ny * o]; }, nx, ny, ang: Math.atan2(dy, dx) };
   }
+  const hump = (a, b, amp) => t => t < a || t > b ? 0 : amp * Math.sin(Math.PI * (t - a) / (b - a));
+  const sumOf = (...fs) => t => fs.reduce((v, f) => v + f(t), 0);
+  // a whole arm: shoulder off-screen, upper arm down to the elbow on the pad, forearm up to the fist.
+  // strain swells the biceps and the forearm, pump is the pop right after a push, tremor makes it shake when it is close.
+  function arm(o) {
+    const { sx, sy, ex, hx, hy, w, side, skin, shade, light, strain, pump } = o, ey = 290, k = 1 + strain * .35 + pump * .5;
+    g.fillStyle = "rgba(0,0,0,.25)"; g.beginPath(); g.ellipse(ex, ey + 12, w * .9, 8, 0, 0, 7); g.fill();
+    g.fillStyle = "#cfd6d0"; g.beginPath(); g.ellipse(ex, ey + 9, w * .62, 9, 0, 0, 7); g.fill(); // elbow pad
+    const up = limb(sx, sy, ex, ey, w * 1.25, w * .9, 0, -1, sumOf(hump(.3, .92, w * .48 * k), hump(.05, .3, w * .15)), hump(.15, .7, w * .1), skin, shade, light); // biceps on top, triceps below
+    const fore = limb(ex, ey, hx, hy, w * 1.02, w * .64, side, 0, hump(.04, .55, w * .2 * k), hump(.1, .45, w * .08 * k), skin, shade, light); // forearm, thick near the elbow
+    g.fillStyle = skin; g.beginPath(); g.arc(ex, ey - 2, w * .48, 0, 7); g.fill(); // the elbow joint covers the seam
+    // muscle definition: the groove under the biceps and the line down the forearm, deeper with strain
+    g.strokeStyle = `rgba(70,35,15,${.18 + strain * .3})`; g.lineWidth = 2.5; g.lineCap = "round";
+    g.beginPath(); for (let t = .3; t <= .82; t += .04) { const p = up.at(t, .25); t === .3 ? g.moveTo(p[0], p[1]) : g.lineTo(p[0], p[1]); } g.stroke();
+    g.beginPath(); for (let t = .08; t <= .6; t += .04) { const p = fore.at(t, .3); t === .08 ? g.moveTo(p[0], p[1]) : g.lineTo(p[0], p[1]); } g.stroke();
+    // shine along the top of the biceps
+    g.strokeStyle = `rgba(255,240,220,${.25 + strain * .2})`; g.lineWidth = 4; g.beginPath(); for (let t = .3; t <= .75; t += .05) { const p = up.at(t, .7); t === .3 ? g.moveTo(p[0], p[1]) : g.lineTo(p[0], p[1]); } g.stroke();
+    // veins pulse with the heartbeat once it gets hard
+    if (o.veins) { const beat = .5 + .5 * Math.sin(st.crowd * (8 + strain * 6)); g.strokeStyle = `rgba(70,100,170,${Math.min(.85, .15 + strain * .6) * (.6 + .4 * beat)})`; g.lineWidth = 2 + strain * 1.5;
+      for (const [t0, off] of [[.12, .1], [.3, -.2], [.18, .45]]) { g.beginPath(); for (let t = t0; t <= t0 + .4; t += .04) { const p = fore.at(t, off + Math.sin(t * 22 + t0 * 9) * .12); t === t0 ? g.moveTo(p[0], p[1]) : g.lineTo(p[0], p[1]); } g.stroke(); }
+      g.beginPath(); for (let t = .35; t <= .8; t += .05) { const p = up.at(t, -.1 + Math.sin(t * 15) * .1); t === .35 ? g.moveTo(p[0], p[1]) : g.lineTo(p[0], p[1]); } g.stroke(); }
+    // clothes at the shoulder: his tank top, your rolled-up white coat
+    const c0 = up.at(0, 1.25), c1 = up.at(o.sleeve, 1.25), c2 = up.at(o.sleeve, -1.25), c3 = up.at(0, -1.25);
+    g.fillStyle = o.cloth; g.beginPath(); g.moveTo(c0[0], c0[1]); g.lineTo(c1[0], c1[1]); g.lineTo(c2[0], c2[1]); g.lineTo(c3[0], c3[1]); g.closePath(); g.fill();
+    g.strokeStyle = o.clothLine; g.lineWidth = 3; g.beginPath(); g.moveTo(c1[0], c1[1]); g.lineTo(c2[0], c2[1]); g.stroke();
+    if (o.tattoo) { const p = fore.at(.42, 0); g.save(); g.translate(p[0], p[1]); g.rotate(fore.ang); g.fillStyle = "rgba(29,74,122,.85)"; g.font = "900 15px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("♥ MAMA", 0, 0); g.restore(); }
+    if (o.watch) { const p = fore.at(.86, 0); g.save(); g.translate(p[0], p[1]); g.rotate(fore.ang); g.fillStyle = "#2a2a2a"; g.fillRect(-6, -w * .36, 12, w * .72); g.fillStyle = "#222"; g.beginPath(); g.arc(0, 0, 10, 0, 7); g.fill(); g.fillStyle = "#9cf"; g.beginPath(); g.arc(0, 0, 6.5, 0, 7); g.fill(); g.restore(); }
+    // sweat drops sit on the skin and slide
+    if (strain > .3 && Math.random() < .08) { const p = up.at(.3 + Math.random() * .5, .9); burst(p[0], p[1], 1, "rgba(200,235,255,.9)", .6); }
+  }
+  function face(im, x, y, r, tilt, ring, label) {
+    g.save(); g.translate(x, y); g.rotate(tilt); g.fillStyle = ring; g.beginPath(); g.arc(0, 0, r + 4, 0, 7); g.fill(); g.fillStyle = "#24476e"; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
+    if (im && im.complete && im.naturalWidth) { g.beginPath(); g.arc(0, 0, r, 0, 7); g.clip(); g.drawImage(im, -r * 1.2, -r * 1.05, r * 2.4, r * 2.58); } else { g.font = `${r * 1.2}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(label, 0, 2); }
+    g.restore();
+  }
+  function draw() {
+    const W = cv.width, H = cv.height; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
+    if (st.shake > 0) g.translate((Math.random() - .5) * 10 * st.shake, (Math.random() - .5) * 8 * st.shake);
+    // the gym: dark wall, banner, a crowd that reacts
+    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#1a2433"); bg.addColorStop(1, "#2c3a4c"); g.fillStyle = bg; g.fillRect(-10, -10, W + 20, H + 20);
+    g.fillStyle = "#c0322a"; g.fillRect(W * .26, 14, W * .48, 26); g.fillStyle = "#ffe08a"; g.font = "900 15px sans-serif"; g.textAlign = "center"; g.fillText("NO PAIN · NO GAIN · NO FEIERABEND", W / 2, 32);
+    const mood = st.b, crowdY = 150;
+    g.font = "26px sans-serif"; ["🧑‍⚕️", "👩‍⚕️", "🧔", "👨‍🦲", "👩‍🦰", "🧑‍🔬", "👴"].forEach((c, k) => { const x = 70 + k * 85, jump = Math.abs(Math.sin(st.crowd * (5 + k) + k)) * (Math.abs(mood) > .5 ? 10 : 3); g.fillText(c, x, crowdY - jump); });
+    if (Math.abs(mood) > .6) { g.font = "16px sans-serif"; g.fillText(mood > 0 ? "🙌" : "😱", 70 + (Math.floor(st.crowd * 3) % 7) * 85, crowdY - 30); }
+    // the table
+    g.fillStyle = "#4a3422"; g.fillRect(-10, 292, W + 20, H); g.fillStyle = "#6a4a30"; g.fillRect(-10, 286, W + 20, 12);
+    g.fillStyle = "#2a1c12"; for (const x of [W * .5 - 40, W * .5 + 40]) { g.beginPath(); g.arc(x, 270, 8, 0, 7); g.fill(); g.fillRect(x - 3, 270, 6, 22); } // grip pegs
+    // the arms: the clasped hands lean towards whoever is losing
+    const ang = st.b * 1.0, cx = W / 2, cy = 296, len = 165, hx = cx + Math.sin(ang) * len, hy = cy - Math.cos(ang) * len;
+    const flexing = st.move && st.move.k === "flex" && st.moveT > 0, close = 1 - Math.min(1, Math.abs(st.b) * 1.2);
+    const strain = Math.min(1, .35 + Math.max(0, -st.b) * .7 + (flexing ? .5 : 0)), myStrain = Math.min(1, .25 + Math.max(0, -st.b) * .8 + (st.adren > 0 ? .4 : 0));
+    const trem = (1.5 + (1 - close) * 0 + close * 2.5 + (flexing ? 3 : 0)), jx = (Math.random() - .5) * trem, jy = (Math.random() - .5) * trem, breathe = Math.sin(st.crowd * 2.2) * 3;
+    const fx = hx + jx, fy = hy + jy;
+    arm({ sx: -40, sy: 205 + breathe, ex: cx - 56, hx: fx - 12, hy: fy + 16, w: 54, side: -1, skin: "#c79670", shade: "#7e5434", light: "#e2b48c", strain, pump: st.hisPump || 0, veins: true, tattoo: true, sleeve: .16, cloth: "#2b2b30", clothLine: "#4a4a52" });
+    arm({ sx: W + 40, sy: 222 - breathe, ex: cx + 56, hx: fx + 12, hy: fy + 16, w: 38, side: 1, skin: "#f1d2b6", shade: "#c49c80", light: "#fff0e2", strain: myStrain, pump: st.myPump || 0, veins: myStrain > .5, watch: true, sleeve: .26, cloth: "#f4f6f8", clothLine: "#c8d0d8" });
+    // the clasped hands: his big fist wrapped round yours, knuckles and a thumb on top
+    g.save(); g.translate(fx, fy); g.rotate(ang * .9);
+    g.fillStyle = "#f1d2b6"; g.beginPath(); g.ellipse(12, -2, 23, 27, 0, 0, 7); g.fill(); g.strokeStyle = "rgba(90,50,25,.35)"; g.lineWidth = 2; g.stroke();
+    const fg = g.createRadialGradient(-18, -10, 4, -10, 0, 36); fg.addColorStop(0, "#dcae84"); fg.addColorStop(1, "#8e5f3c"); g.fillStyle = fg; g.beginPath(); g.ellipse(-10, 0, 30, 33, 0, 0, 7); g.fill(); g.stroke();
+    g.strokeStyle = "#6e4426"; g.lineWidth = 3; for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(8, -24 + k * 14, 7, -1.3, 1.3); g.stroke(); }
+    g.fillStyle = "#b07a52"; g.beginPath(); g.ellipse(-4, -30, 9, 15, -.5, 0, 7); g.fill(); g.stroke(); // his thumb
+    g.restore();
+    if (st.hisPump > 0) st.hisPump = Math.max(0, st.hisPump - .05); if (st.myPump > 0) st.myPump = Math.max(0, st.myPump - .06);
+    for (const q of st.parts) { g.globalAlpha = Math.min(1, q.t * 2); g.fillStyle = q.col; g.beginPath(); g.arc(q.x, q.y, q.r, 0, 7); g.fill(); } g.globalAlpha = 1;
+    // faces and the balance bar
+    const tilt = st.face > 0 ? Math.sin(st.face * 40) * .08 : 0;
+    face(hisImg, 64, 70, 40, st.b > .3 ? -tilt * 2 : tilt, st.b < -.3 ? "#1f9d55" : "#c0322a", "💪");
+    face(myImg, W - 64, 70, 40, st.b < -.3 ? tilt * 2 : -tilt, st.b > .3 ? "#1f9d55" : "#c0322a", "🧑‍⚕️");
+    g.fillStyle = "#fff"; g.font = "900 13px sans-serif"; g.textAlign = "center"; g.fillText(name.toUpperCase().slice(0, 16), 64, 128); g.fillText("DU", W - 64, 128);
+    const bx = W * .22, bw = W * .56; g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(bx, 54, bw, 12); g.fillStyle = st.b >= 0 ? "#1f9d55" : "#c0322a"; g.fillRect(Math.min(W / 2, W / 2 + st.b * bw / 2), 54, Math.abs(st.b) * bw / 2, 12); g.fillStyle = "#fff"; g.fillRect(W / 2 - 1, 50, 2, 20);
+    if (st.warn > 0) { g.fillStyle = `rgba(255,224,138,${.5 + Math.sin(st.crowd * 20) * .3})`; g.font = "900 18px sans-serif"; g.fillText("⚠ GLEICH KOMMT WAS", W / 2, 100); }
+  }
+  score(); say("Ellbogen auf den Tisch. Drei Runden. Wer zwei gewinnt, geht durch."); call("RUNDE 1");
   requestAnimationFrame(loop);
   function finish(ok) {
     if (st.over) return; st.over = true; run.energy = Math.max(0, run.energy - (ok ? 8 : 15)); removeEventListener("keydown", key);
-    say(ok ? pick(["Sein Handrücken liegt auf dem Tisch. Stille. Dann applaudiert der ganze Flur.", "Gewonnen! Er schaut seinen Arm an, als hätte der ihn verraten."]) : pick(["Dein Handrücken liegt auf dem Tisch. Er küsst seinen Bizeps.", "Verloren. Er sagt „Lauch“. Ganz leise. Das ist schlimmer."]));
-    setTimeout(() => { ov.remove(); done(ok); }, 1300);
+    setTimeout(() => { ov.remove(); done(ok); }, 600);
   }
 }
 
