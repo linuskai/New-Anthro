@@ -241,6 +241,15 @@ function decorateRoom(lv, reg, theme, r) {
   const hasBed = reg.tiles.some(([x, y]) => lv.orig[y][x] === "B");
   const kind = theme === "radio" ? "radio" : theme === "cellar" ? "cellar" : theme === "derma" ? "derma" : hasBed || theme === "er" ? "patient" : "office";
   let sink = false, tv = false, n = 0;
+  // the resus room: a crash cart and an ultrasound machine against free walls, an OR lamp from the ceiling
+  const plate = (lv.doors.find(d => d.plate && reg.tiles.some(([tx, ty]) => Math.abs(tx - d.x) + Math.abs(ty - d.y) === 1)) || {}).plate;
+  if (plate === "Schockraum") {
+    let k = 0; for (const [x, y, dx, dy] of wallFaces(reg.tiles)) { if (k >= 2 || solidMove(grid[y][x]) || lv.reserved.has(x + "," + y + "," + dx + "," + dy) || cell(x + dx, y + dy) !== "#") continue;
+      const o = wallPlace(lv, k ? ultrasoundCart() : crashCart(), x, y, dx, dy, (r() - .5) * .6, 0, [.75, .55]); o.position.x -= dx * .3; o.position.z -= dy * .3; o.userData.kind = k ? "ultrasound" : "crashcart"; lv.reserved.add(x + "," + y + "," + dx + "," + dy); k++; }
+    const [cx, cy] = reg.tiles[Math.floor(reg.tiles.length / 2)], lamp = new THREE.Group();
+    lamp.add(at(mesh(GEO.cyl, phong(0xd8dcde, 60), .03, .6, .03), 0, WALL_H - .3, 0)); lamp.add(at(mesh(GEO.cyl, phong(0xe8eaec, 60), .32, .1, .32), 0, WALL_H - .65, 0));
+    lamp.add(at(mesh(GEO.cyl, basic(0xfffbe8), .26, .02, .26), 0, WALL_H - .71, 0)); lamp.position.set((cx + .5) * S, 0, (cy + .5) * S); lv.group.add(lamp);
+  }
   for (const [x, y, dx, dy] of wallFaces(reg.tiles)) {
     if (solidMove(grid[y][x]) || lv.reserved.has(x + "," + y + "," + dx + "," + dy)) continue;
     const v = r();

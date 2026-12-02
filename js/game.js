@@ -191,7 +191,11 @@ function setMsg(text, secs, alert) {
 function updateHud() {
   let h = "";
   $("hudNerves").hidden = run.mode !== "night";
-  if (run.mode === "night") { for (let i = 0; i < 3; i++) h += i < 3 - (run.found || 0) ? "👁" : '<span class="lost">✕</span>'; $("hudNerves").innerHTML = h; }
+  if (run.mode === "night") { // found so far: a red skull per time, a green heart for every chance left
+    const f = Math.min(3, run.found || 0), el = $("hudNerves");
+    for (let i = 0; i < 3; i++) h += i < f ? '<span class="dead">☠&#xFE0E;</span>' : '<span class="alive">♥&#xFE0E;</span>';
+    el.innerHTML = h + `<small>${f}/3 gefunden</small>`; el.setAttribute("aria-label", f + " von 3 Mal gefunden");
+    if (el.dataset.f != null && +el.dataset.f < f) { el.classList.remove("hit"); void el.offsetWidth; el.classList.add("hit"); } el.dataset.f = f; }
   run.tasks = run.tasks || [];
   $("chipDuty").textContent = "DIENSTE " + run.duties.length; $("chipDuty").classList.toggle("warn", run.duties.length > 0);
   const obj = objectives(), cur = currentObjective(), mains = obj.filter(o => o.main && !o.isExit);

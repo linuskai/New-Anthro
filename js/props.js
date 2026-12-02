@@ -291,6 +291,76 @@ function wheelchair() {
   }
   return g;
 }
+/* the laundry cart: a tube frame on four swivel casters, a fabric bag with the laundry bulging out, a push bar */
+function laundryCart() {
+  const g = new THREE.Group(), tube = phong(0xb8c0c6, 80), black = lambert(0x1b1b1b), bag = lambert(0xffffff, laundryTex());
+  const W = 1.1, L = 1.56, H = 1.06;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    g.add(at(mesh(GEO.cyl, tube, .018, H - .14, .018), sx * W / 2, .13 + (H - .14) / 2, sz * L / 2));
+    const fork = at(boxMesh(.05, .08, .04, 0x5a5f63), sx * W / 2, .1, sz * L / 2); g.add(fork);
+    const wh = mesh(GEO.wheel, black, .22, .14, .22); wh.rotation.z = Math.PI / 2; wh.position.set(sx * W / 2, .066, sz * L / 2 + .03); g.add(wh); // a caster
+    g.add(at(mesh(GEO.cyl, tube, .012, .045, .012).rotateZ(Math.PI / 2), sx * W / 2, .066, sz * L / 2 + .03));
+  }
+  for (const y of [.15, H]) { for (const sz of [-1, 1]) g.add(at(boxMesh(W, .03, .03, 0xb8c0c6), 0, y, sz * L / 2)); for (const sx of [-1, 1]) g.add(at(boxMesh(.03, .03, L, 0xb8c0c6), sx * W / 2, y, 0)); }
+  g.add(at(boxMesh(W - .06, H - .24, L - .06, 0xffffff, laundryTex()), 0, .17 + (H - .24) / 2, 0)); // the bag
+  const sheets = [0xf4f4f0, 0xdfe9f2, 0xb9d3e6, 0xf4f4f0, 0xe8e2d4];
+  for (let i = 0; i < 9; i++) { const b = mesh(GEO.ball, lambert(sheets[i % 5]), .22 + (i % 3) * .05, .1 + (i % 2) * .04, .24); b.position.set((i % 3 - 1) * .3 + (Math.random() - .5) * .08, H + .02, (Math.floor(i / 3) - 1) * .45); b.rotation.y = Math.random() * 3; g.add(b); }
+  const sl = mesh(GEO.box, lambert(0xdfe9f2), .35, .02, .5); sl.position.set(.5, H - .15, .2); sl.rotation.z = -1.2; g.add(sl); // a sheet hanging over the edge
+  g.add(at(mesh(GEO.cyl, phong(0x2d3f8f, 30), .025, W + .1, .025).rotateZ(Math.PI / 2), 0, H + .05, -L / 2 - .08)); // push bar
+  for (const sx of [-1, 1]) g.add(at(boxMesh(.03, .1, .1, 0xb8c0c6), sx * W / 2, H + .02, -L / 2 - .04));
+  return g;
+}
+/* a bedside monitor on a wheeled pole: the screen is a live canvas (ECG, pleth, numbers) */
+function bedMonitor() {
+  const g = new THREE.Group(), tube = phong(0xc8ccd0, 70), dark = lambert(0x2a2d31);
+  for (let k = 0; k < 5; k++) { const a = k / 5 * 6.28; const leg = boxMesh(.28, .03, .04, 0x8a9096); leg.position.set(Math.cos(a) * .13, .06, Math.sin(a) * .13); leg.rotation.y = -a; g.add(leg); g.add(at(mesh(GEO.ball, lambert(0x1b1b1b), .03), Math.cos(a) * .26, .03, Math.sin(a) * .26)); }
+  g.add(at(mesh(GEO.cyl, tube, .02, 1.4, .02), 0, .74, 0));
+  const head = new THREE.Group(); head.position.set(0, 1.5, .04); head.rotation.x = -.12; g.add(head);
+  head.add(at(rmesh(.64, .48, .1, .03, 0x3a3e44), 0, 0, 0)); head.add(at(rmesh(.14, .05, .06, .02, 0x3a3e44), 0, .27, -.02)); // housing, handle
+  const cv = document.createElement("canvas"); cv.width = 256; cv.height = 180; const tex = new THREE.CanvasTexture(cv);
+  const scr = new THREE.Mesh(GEO.plane, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); scr.scale.set(.57, .4, 1); scr.position.z = .052; head.add(scr);
+  head.add(at(mesh(GEO.ball, basic(0x22e07a), .012), .2, -.16, .055)); // power light
+  const glow = sprite(glowTex("rgba(80,255,160,1)"), .9, .7); glow.material = glow.material.clone(); glow.material.blending = THREE.AdditiveBlending; glow.material.depthWrite = false; glow.material.opacity = .3; glow.position.z = .1; head.add(glow);
+  g.userData.dyn = true; // the screen changes: keep it out of the merge
+  return { g, cv, ctx: cv.getContext("2d"), tex, glow };
+}
+/* the ECG trace: a PQRST complex per beat, and the pleth wave; numbers on the right. Flatline when it goes flat. */
+function drawMonitor(m, now) {
+  const g = m.ctx, w = m.cv.width, h = m.cv.height; g.fillStyle = "#020806"; g.fillRect(0, 0, w, h);
+  const flat = m.flat > 0, hr = flat ? 0 : Math.round(m.hr), period = 60 / m.hr, span = 3; // seconds across the screen
+  const ecg = t => { if (flat) return 0; const ph = ((t % period) + period) % period / period; const b = (c, wd, a) => a * Math.exp(-(((ph - c) / wd) ** 2)); return b(.1, .025, .12) - b(.18, .008, .15) + b(.2, .01, 1) - b(.225, .01, .3) + b(.42, .05, .25); };
+  const pl = t => { if (flat) return 0; const ph = ((t % period) + period) % period / period; return Math.max(0, Math.sin(Math.PI * Math.min(1, ph / .35))) * .8 + Math.exp(-(((ph - .45) / .06) ** 2)) * .2; };
+  g.lineWidth = 2; g.strokeStyle = flat ? "#ff4a3a" : "#3cff8a"; g.beginPath();
+  for (let i = 0; i <= 160; i++) { const t = now - span + i / 160 * span, y = 48 - ecg(t - m.phase0) * 36; i ? g.lineTo(i, y) : g.moveTo(i, y); } g.stroke();
+  g.strokeStyle = "#5ad8ff"; g.beginPath(); for (let i = 0; i <= 160; i++) { const t = now - span + i / 160 * span, y = 118 - pl(t - m.phase0 - .15) * 26; i ? g.lineTo(i, y) : g.moveTo(i, y); } g.stroke();
+  g.fillStyle = "rgba(0,0,0,1)"; g.fillRect((now % span) / span * 160, 0, 6, 150); // the sweep gap
+  g.fillStyle = flat ? "#ff4a3a" : "#3cff8a"; g.font = "700 12px monospace"; g.fillText("HF", 170, 18); g.font = "900 40px monospace"; g.fillText(String(hr), 170, 56);
+  g.fillStyle = "#5ad8ff"; g.font = "700 12px monospace"; g.fillText("SpO2", 170, 84); g.font = "900 30px monospace"; g.fillText(flat ? "--" : String(m.spo2), 170, 114);
+  g.fillStyle = "#e8eef0"; g.font = "700 12px monospace"; g.fillText("NIBP 118/76", 8, 168); g.fillText("AF 16", 170, 140);
+  if (flat && Math.sin(now * 8) > 0) { g.fillStyle = "#ff4a3a"; g.font = "900 16px monospace"; g.fillText("ASYSTOLIE ?", 100, 168); }
+  m.tex.needsUpdate = true;
+}
+/* the resus room gets a crash cart (red, drawers, a defibrillator on top) and an ultrasound machine */
+function crashCart() {
+  const g = new THREE.Group();
+  g.add(at(rmesh(.7, .9, .5, .03, 0xc0322a), 0, .53, 0));
+  for (let i = 0; i < 5; i++) { g.add(at(boxMesh(.62, .01, .02, 0x8a1a14), 0, .2 + i * .16, .255)); g.add(at(boxMesh(.12, .025, .02, 0xd8d8d8), 0, .28 + i * .16, .262)); }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(at(mesh(GEO.wheel, lambert(0x1b1b1b), .12, .1, .12).rotateZ(Math.PI / 2), sx * .3, .04, sz * .2));
+  const defi = new THREE.Group(); defi.position.set(0, 1.0, 0); g.add(defi);
+  defi.add(at(rmesh(.42, .14, .32, .03, 0xf2c300), 0, .07, 0)); defi.add(at(plate(textTex(["DEFI", "♥ 200 J"], "#062014", "#3cff8a", 256, 128, 44), .18, .09), -.05, .1, .162));
+  for (const sx of [-1, 1]) { defi.add(at(rmesh(.08, .05, .14, .02, 0x2a2a2a), .16, .15, sx * .07)); }
+  g.add(at(boxMesh(.02, .6, .02, 0xc8ccd0), .37, 1.25, -.2)); g.add(at(boxMesh(.12, .18, .06, 0xeeeeee), .37, 1.6, -.2)); // an IV hook with a bag
+  return g;
+}
+function ultrasoundCart() {
+  const g = new THREE.Group(), tube = phong(0xc8ccd0, 70);
+  g.add(at(rmesh(.5, .12, .5, .03, 0xe8eaec), 0, .1, 0)); for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(at(mesh(GEO.ball, lambert(0x1b1b1b), .04), sx * .2, .03, sz * .2));
+  g.add(at(mesh(GEO.cyl, tube, .04, .7, .04), 0, .5, -.1)); g.add(at(rmesh(.6, .06, .4, .02, 0xe8eaec), 0, .88, 0)); // console
+  g.add(at(boxMesh(.5, .02, .25, 0x2a2d31), 0, .92, .03)); for (let i = 0; i < 3; i++) g.add(at(mesh(GEO.ball, lambert([0x2d6fd8, 0x1f9d55, 0xc0322a][i]), .02), -.15 + i * .1, .94, .1));
+  const scr = monitorMesh(textTex(["◜ ◝", "Herz · 4-Kammer", "„Ist das ein Baby?“"], "#05070a", "#c8d8e8", 256, 180, 24)); scr.scale.set(.5, .36, .04); scr.position.set(0, 1.25, -.12); scr.rotation.x = -.15; g.add(scr);
+  g.add(at(rmesh(.05, .14, .05, .02, 0xd8d8d8), .26, 1.0, .12)); // the probe in its holder
+  return g;
+}
 function aedBox() { const g = grp(at(boxMesh(.4, .4, .14, 0xf2f2f2), 0, 0, .07)); const p = plate(aedTex(), .34, .34); p.position.z = .145; g.add(p); return g; }
 function sanitizer() { return grp(at(boxMesh(.14, .26, .1, 0xf4f4f4), 0, 0, .05), at(boxMesh(.08, .05, .06, 0x3f8fb3), 0, -.17, .07)); }
 // fire hose cabinet (with a hose reel behind a scratched window) and an extinguisher hanging next to it

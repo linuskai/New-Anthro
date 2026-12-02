@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="hx-build" content="63">
+<meta name="hx-build" content="64">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Hospital Escape 3D</title>
 <meta name="description" content="Dein Dienst ist vorbei. Das Krankenhaus sieht das anders. Ein bissiges 3D-Fluchtspiel aus dem Klinikalltag.">
@@ -71,6 +71,9 @@ body.land #reaClock { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 28
 .chip.good { color: #9fe0ff; border-color: #2c5468; }
 button.chip { pointer-events: auto; cursor: pointer; touch-action: manipulation; }
 #hudNerves .lost { color: var(--lcd-dim); }
+#hudNerves .alive, #hudNerves .dead { display: inline-block; width: 1.15em; text-align: center; font-size: 16px; line-height: 1; vertical-align: -2px; font-family: "Apple Symbols", "Segoe UI Symbol", sans-serif; } #hudNerves .alive { color: #3cff8a; text-shadow: 0 0 6px rgba(60,255,138,.6); } #hudNerves .dead { color: #ff4a3a; font-size: 18px; text-shadow: 0 0 6px rgba(255,74,58,.7); }
+#hudNerves small { margin-left: 6px; font: 700 10px/1 var(--mono); letter-spacing: .04em; opacity: .85; text-transform: uppercase; }
+#hudNerves.hit { animation: nervesHit .9s ease-out; } @keyframes nervesHit { 0%, 30%, 60% { background: rgba(255,74,58,.55); transform: scale(1.12); } 15%, 45%, 100% { background: transparent; transform: scale(1); } }
 .energy { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; font-size: 15px; } .energy em { font-style: normal; }
 .bar { height: 8px; border-radius: 4px; background: #1d2a23; overflow: hidden; border: 1px solid #2f4038; }
 #energyFill { height: 100%; width: 100%; background: var(--lcd); transition: width .2s linear; }
