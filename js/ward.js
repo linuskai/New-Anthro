@@ -164,7 +164,7 @@ function accessGame(who, done) {
   const pat = pick(["Hr. Brösel, Zi. 12 („Bei mir findet keiner was. Ich hab Rollvenen.“)", "Fr. Schulze, Zi. 7 („Die Letzte hat sechsmal gestochen. Ich zähle mit.“)", "Hr. Meier, Zi. 3 („Bitte nicht links, da ist mein Tattoo.“)", "Fr. Kowalski, Zi. 9 („Ich gucke weg. Sagen Sie mir NICHT, wann.“)"]);
   const ov = document.createElement("div"); ov.id = "access";
   const kind = Math.random() < .5 ? "blood" : "iv";
-  ov.innerHTML = `<div class="iv-card"><div class="iv-head"><b>${kind === "blood" ? "BLUTENTNAHME · 21 G (GRÜN) · 3 RÖHRCHEN" : "PERIPHERER VENENZUGANG · 20 G (ROSA)"}</b><small>${esc(pat)}</small></div>
+  ov.innerHTML = `<div class="iv-card"><div class="iv-head"><b>${kind === "blood" ? "BLUTENTNAHME · 21 G (GRÜN) · 2 RÖHRCHEN" : "PERIPHERER VENENZUGANG · 20 G (ROSA)"}</b><small>${esc(pat)}</small></div>
     <canvas class="iv-cv"></canvas><div class="iv-msg"></div>
     <div class="iv-prog"></div>
     <div class="iv-skill"><button type="button" class="iv-stretch" hidden>✋ Haut spannen</button><button type="button" class="iv-act"></button></div>
@@ -182,12 +182,12 @@ function accessGame(who, done) {
   const bez = (p, t) => { const u = 1 - t; return [0, 1].map(k => u * u * u * p[0][k] + 3 * u * u * t * p[1][k] + 3 * u * t * t * p[2][k] + t * t * t * p[3][k]); };
   const rollOff = () => (st.phase === "aim" ? Math.sin(st.t * 2.4) * (performance.now() < st.stretchUntil ? 2 : 15) * dpr : 0); // a rolling vein slides away under the needle
   const veinPt = t => { const v = veins()[1]; const [x, y] = bez(v.p, t); return [x, y + rollOff()]; };
-  const lumen = { a: .42 + Math.random() * .12 }; lumen.b = lumen.a + (easy ? .22 : .16); // where the needle tip is inside the vein (depth along the needle)
+  const lumen = { a: .38 + Math.random() * .1 }; lumen.b = lumen.a + (easy ? .32 : .26); // where the needle tip is inside the vein (depth along the needle)
   const lostNow = () => 3 + st.wrong + (st.tries - 1) * 3;
   const say = (t, bad) => { msg.textContent = t; msg.classList.toggle("bad", !!bad); if (bad) { msg.classList.remove("shake"); void msg.offsetWidth; msg.classList.add("shake"); } };
   const foot = () => { ov.querySelector(".iv-tries").textContent = `Versuch ${st.tries} von 2`; ov.querySelector(".iv-lost").textContent = "+" + lostNow() + " Min"; };
   const wrong = (key, why) => { st.wrong++; sfx.knock(); say(IV_WRONG[key] || why || "Nicht jetzt. Überleg nochmal, was zuerst kommt.", true); foot(); };
-  const STEPS = kind === "blood" ? ["stau", "palp", "desi", "aim", "angle", "advance", "tubes", "lose", "fix"] : ["stau", "palp", "desi", "aim", "angle", "advance", "thread", "lose", "fix"];
+  const STEPS = kind === "blood" ? ["stau", "palp", "desi", "angle", "advance", "tubes", "fix"] : ["stau", "palp", "desi", "angle", "advance", "thread", "fix"], TUBES = 2; // shorter: no separate aiming, loosening and plaster are one move
   const NAMES = { stau: "Stauen", palp: "Tasten", desi: "Desinfizieren", aim: "Zielen", angle: "Winkel", advance: "Vorschieben", thread: "Kanüle", tubes: "Röhrchen", lose: "Stau lösen", fix: kind === "blood" ? "Pflaster" : "Fixieren" };
   const progress = () => { const i = STEPS.indexOf(st.phase); prog.innerHTML = STEPS.map((k, j) => `<span class="${j < i ? "ok" : j === i ? "now" : ""}">${NAMES[k]}</span>`).join(""); };
   function go(ph) {
@@ -198,15 +198,15 @@ function accessGame(who, done) {
     if (ph === "aim") say("Rollvene! Erst die Haut spannen (✋), damit sie stillhält. Dann genau auf die Vene tippen.");
     if (ph === "tubes") { st.tube = 0; st.fill = 0; actBtn.textContent = "🧪 Röhrchen wechseln"; say("Blut läuft! Wechsle das Röhrchen, wenn es bis zur Linie voll ist. Zu früh: halbleer, das Labor lehnt ab."); }
     if (ph === "lose") { actBtn.textContent = "🔓 Stau lösen"; say(kind === "blood" ? "Alle Röhrchen voll. Jetzt zuerst den Stau lösen. Sonst spritzt es gleich." : "Die Kanüle sitzt. Stau lösen, bevor du den Mandrin ziehst."); }
-    if (ph === "fix") { actBtn.textContent = kind === "blood" ? "🩹 Nadel raus, Tupfer drauf, Pflaster" : "🩹 Mandrin raus, Stopfen, Pflaster"; say("Fast geschafft. Ein letzter Handgriff."); }
+    if (ph === "fix") { actBtn.textContent = kind === "blood" ? "🩹 Stau lösen, Nadel raus, Pflaster" : "🩹 Stau lösen, Stopfen, Pflaster"; say("Fast geschafft. Ein letzter Handgriff: erst den Stau lösen, dann " + (kind === "blood" ? "Nadel raus." : "Mandrin raus.")); }
   }
   stretchBtn.addEventListener("pointerdown", ev => { ev.preventDefault(); st.stretchUntil = performance.now() + 3500; sfx.tick(); stretchBtn.classList.add("on"); say("Haut gespannt. Die Vene liegt still. Jetzt tippen!"); });
   let rubLast = null;
   cv.addEventListener("pointermove", ev => {
     if (st.phase !== "desi" || !(ev.buttons || ev.pressure > 0)) return; const r = cv.getBoundingClientRect(), x = (ev.clientX - r.left) * dpr, y = (ev.clientY - r.top) * dpr, [sx, sy] = veinPt(st.site);
-    if (Math.hypot(sx - x, sy - y) > 60 * dpr) { rubLast = null; return; }
+    if (Math.hypot(sx - x, sy - y) > 95 * dpr) { rubLast = null; return; }
     if (rubLast) st.rub += Math.hypot(x - rubLast[0], y - rubLast[1]); rubLast = [x, y];
-    if (st.rub > 420 * dpr) { st.desiUntil = performance.now() + (easy ? 2200 : 3000); st.desiT = 3; st.i = 4; sfx.spray && sfx.spray(); go("dry"); say("Gut. Jetzt einwirken lassen. Nicht mehr anfassen!"); }
+    if (st.rub > 220 * dpr) { st.desiUntil = performance.now() + (easy ? 900 : 1300); st.desiT = 3; st.i = 4; sfx.spray && sfx.spray(); go("dry"); say("Gut. Jetzt einwirken lassen. Nicht mehr anfassen!"); }
   });
   cv.addEventListener("pointerup", () => { rubLast = null; });
   cv.addEventListener("pointerdown", ev => {
@@ -216,7 +216,7 @@ function accessGame(who, done) {
     let best = 1e9, bt = 0; for (let t = .12; t <= .88; t += .01) { const [px, py] = veinPt(t); const d = Math.hypot(px - x, py - y); if (d < best) { best = d; bt = t; } }
     if (st.phase === "palp") {
       const other = veins().filter(v => !v.main).some(v => { for (let t = .1; t <= .9; t += .02) { const [px, py] = bez(v.p, t); if (Math.hypot(px - x, py - y) < 12 * dpr) return true; } return false; });
-      if (best < 15 * dpr) { st.site = bt; st.i = 3; sfx.tick(); go("desi"); say("Da. Prall, elastisch, gerade. Jetzt wisch mit dem Finger ein paar Mal drüber: desinfizieren."); }
+      if (best < 32 * dpr) { st.site = bt; st.i = 3; sfx.tick(); go("desi"); say("Da. Prall, elastisch, gerade. Jetzt wisch mit dem Finger ein paar Mal drüber: desinfizieren."); }
       else if (other) { st.wrong++; sfx.knock(); say(pick(["Die ist zu dünn. Da passt keine 20 G rein.", "Gabelung. Da rollt sie dir weg.", "Zu nah am Handgelenk. Da schmerzt es und die Kanüle knickt ab."]), true); foot(); }
       else { st.wrong++; sfx.knock(); say(pick(["Das ist eine Sehne.", "Das ist der Knochen. Der Patient sagt „Au“.", "Da ist nichts. Zumindest nichts Venöses."]), true); foot(); }
     } else if (st.phase === "aim") {
@@ -231,25 +231,24 @@ function accessGame(who, done) {
     ev.preventDefault();
     if (st.phase === "stau") { st.holding = true; st.holdT0 = performance.now(); return; }
     if (st.phase === "tubes") {
-      if (st.fill < .78) { st.wrong++; foot(); sfx.knock(); say(pick(["Zu früh. Halbvoll. Das Labor schickt es zurück mit dem Vermerk „Bitte nochmal, aber richtig“.", "Das Röhrchen ist halb leer. Oder halb voll. Das Labor ist Pessimist."]), true); st.fill = 0; return; }
-      st.tubesOk++; st.tube++; st.fill = 0; sfx.tick(); if (st.tube >= 3) return go("lose");
-      say(["", "Röhrchen 1 voll (Serum). Nächstes!", "Röhrchen 2 voll (EDTA). Eins noch!"][st.tube]); return;
+      if (st.fill < .68) { st.wrong++; foot(); sfx.knock(); say(pick(["Zu früh. Halbvoll. Das Labor schickt es zurück mit dem Vermerk „Bitte nochmal, aber richtig“.", "Das Röhrchen ist halb leer. Oder halb voll. Das Labor ist Pessimist."]), true); st.fill = 0; return; }
+      st.tubesOk++; st.tube++; st.fill = 0; sfx.tick(); if (st.tube >= TUBES) return go("fix");
+      say("Röhrchen 1 voll (Serum). Eins noch: EDTA!"); return;
     }
-    if (st.phase === "lose") { st.stau = false; sfx.tick(); return go("fix"); }
-    if (st.phase === "fix") { st.needle = st.kind === "blood" ? null : "cannula"; st.fixed = true; st.i = 7; return finish(true); }
+        if (st.phase === "fix") { st.stau = false; st.needle = st.kind === "blood" ? null : "cannula"; st.fixed = true; st.i = 7; return finish(true); }
     if (st.phase === "angle") {
       const a = st.ang;
-      if (a >= 15 && a <= 30) { go("advance"); st.depth = 0; actBtn.textContent = "Halten = Nadel vorschieben"; sfx.tick(); say("In der Haut. Langsam vorschieben, bis Blut in der Kammer erscheint, dann SOFORT loslassen."); }
-      else if (a > 30) failPuncture("Zu steil. Durch die Vene durchgestochen. Ein Hämatom blüht auf wie eine Aubergine.");
+      if (a >= 10 && a <= 35) { go("advance"); st.depth = 0; actBtn.textContent = "Halten = Nadel vorschieben"; sfx.tick(); say("In der Haut. Langsam vorschieben, bis Blut in der Kammer erscheint, dann SOFORT loslassen."); }
+      else if (a > 35) failPuncture("Zu steil. Durch die Vene durchgestochen. Ein Hämatom blüht auf wie eine Aubergine.");
       else { st.wrong++; foot(); sfx.knock(); say("Zu flach, die Nadel schiebt sich nur unter der Haut entlang. Nochmal ansetzen.", true); }
     } else if (st.phase === "advance" || st.phase === "thread") st.holding = true;
   };
   const release = () => {
     if (!st.holding) return; st.holding = false;
     if (st.phase === "stau") {
-      if (st.tight >= .55 && st.tight <= .85) { st.stau = true; sfx.tick(); return go("palp"); }
+      if (st.tight >= .42 && st.tight <= .92) { st.stau = true; sfx.tick(); return go("palp"); }
       st.wrong++; foot(); sfx.knock();
-      say(st.tight < .55 ? "Zu locker. Die Venen bleiben flach wie das Budget. Nochmal, fester." : "Zu fest! Die Hand wird lila, der Puls ist weg. Lockern und nochmal.", true); st.tight = 0; return;
+      say(st.tight < .42 ? "Zu locker. Die Venen bleiben flach wie das Budget. Nochmal, fester." : "Zu fest! Die Hand wird lila, der Puls ist weg. Lockern und nochmal.", true); st.tight = 0; return;
     }
     if (st.phase === "advance") {
       if (st.depth >= lumen.a && st.depth <= lumen.b) { sfx.ding(); st.needle = "in";
@@ -257,7 +256,7 @@ function accessGame(who, done) {
         go("thread"); st.thread = 0; actBtn.textContent = "Halten = Plastikkanüle vorschieben"; say("Flashback! Nadel festhalten. Jetzt die Plastikkanüle über die Nadel in die Vene schieben, ganz bis zum Ansatz."); }
       else if (st.depth < lumen.a) say("Noch kein Blut in der Kammer. Weiter vorschieben (halten).");
     } else if (st.phase === "thread") {
-      if (st.thread >= .85) { st.needle = "in"; sfx.ding(); go("lose"); }
+      if (st.thread >= .8) { st.needle = "in"; sfx.ding(); go("fix"); }
       else say("Die Kanüle steckt erst halb. Weiter schieben (halten), sonst rutscht sie raus.");
     }
   };
@@ -273,12 +272,12 @@ function accessGame(who, done) {
     if (!ov.isConnected) return; const rdt = Math.min(.5, (now - last) / 1000), dt = Math.min(.1, rdt); last = now; st.t += dt;
     if (st.desiT > 0) st.desiT = Math.max(0, (st.desiUntil - now) / 1000); // wall-clock, so slow frames don't stretch it
     if (stretchBtn.classList.contains("on") && now > st.stretchUntil) { stretchBtn.classList.remove("on"); if (st.phase === "aim") say("Der Daumen ist abgerutscht. Die Vene rollt wieder. Nochmal spannen."); }
-    if (st.phase === "angle") { st.ang += st.angDir * dt * (easy ? 26 : 36); if (st.ang > 50) { st.ang = 50; st.angDir = -1; } if (st.ang < 0) { st.ang = 0; st.angDir = 1; } }
-    if (st.phase === "advance" && st.holding) { st.depth += dt * (easy ? .26 : .32); if (st.depth > lumen.b) { st.holding = false; failPuncture("Zu weit vorgeschoben. Durch die Hinterwand der Vene. Es wird blau. Sehr blau."); } }
-    if (st.phase === "thread" && st.holding) { st.thread = Math.min(1, st.thread + dt * .45); }
-    if (st.phase === "stau" && st.holding) { st.tight = Math.min(1.2, (now - st.holdT0) / 1000 * (easy ? .38 : .5)); if (st.tight >= 1.2) release(); } // wall clock: slow frames do not slow the band
-    if (st.phase === "tubes") { st.fill += rdt * (easy ? .3 : .38); if (st.fill > 1.25) { st.wrong++; foot(); st.tubesOk++; st.tube++; st.fill = 0; say("Eingeschlafen? Das Röhrchen ist längst voll, der Patient wird etwas blass. Weiter!", true); if (st.tube >= 3) go("lose"); } }
-    if (st.phase === "dry" && st.desiT <= 0) go("aim");
+    if (st.phase === "angle") { st.ang += st.angDir * dt * (easy ? 18 : 24); if (st.ang > 50) { st.ang = 50; st.angDir = -1; } if (st.ang < 0) { st.ang = 0; st.angDir = 1; } }
+    if (st.phase === "advance" && st.holding) { st.depth += dt * (easy ? .2 : .24); if (st.depth > lumen.b) { st.holding = false; failPuncture("Zu weit vorgeschoben. Durch die Hinterwand der Vene. Es wird blau. Sehr blau."); } }
+    if (st.phase === "thread" && st.holding) { st.thread = Math.min(1, st.thread + dt * .8); }
+    if (st.phase === "stau" && st.holding) { st.tight = Math.min(1.2, (now - st.holdT0) / 1000 * (easy ? .34 : .42)); if (st.tight >= 1.2) release(); } // wall clock: slow frames do not slow the band
+    if (st.phase === "tubes") { st.fill += rdt * (easy ? .4 : .48); if (st.fill > 1.45) { st.wrong++; foot(); st.tubesOk++; st.tube++; st.fill = 0; say("Eingeschlafen? Das Röhrchen ist längst voll, der Patient wird etwas blass. Weiter!", true); if (st.tube >= TUBES) go("fix"); } }
+    if (st.phase === "dry" && st.desiT <= 0) { go("angle"); actBtn.textContent = "💉 Einstechen"; st.ang = 0; say("Desinfiziert. Jetzt einstechen: flach, 10 bis 35 Grad. Tippe im grünen Bereich."); }
     draw(); requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop); go("stau");
@@ -332,7 +331,7 @@ function accessGame(who, done) {
     g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(0, ve + 2 * dpr, W, 3 * dpr);
     g.fillStyle = "#1d2622"; g.font = `700 ${11 * dpr}px ${SF}`; g.textAlign = "left"; g.fillText("Haut", 8 * dpr, sk + 14 * dpr); g.fillText("Vene", 8 * dpr, ve + vh / 2 + 4 * dpr); g.fillText("Hinterwand", 8 * dpr, ve + vh + 16 * dpr);
     // the needle enters at the skin and travels along the chosen angle; depth 0..1 maps from skin to below the vein
-    const ang = Math.max(15, Math.min(30, st.ang || 22)) * Math.PI / 180, ey = sk;
+    const ang = Math.max(10, Math.min(35, st.ang || 22)) * Math.PI / 180, ey = sk;
     const back = Math.min(sk / Math.sin(ang) * .85, 130 * dpr), ex = Math.max(W * .3, Math.cos(ang) * back + 40 * dpr);
     const dep = st.depth * D / Math.sin(ang), tipX = ex + Math.cos(ang) * dep, tipY = ey + Math.sin(ang) * dep;
     const hx = ex - Math.cos(ang) * back, hy = ey - Math.sin(ang) * back;
@@ -347,30 +346,30 @@ function accessGame(who, done) {
     g.fillStyle = "rgba(29,38,34,.85)"; g.beginPath(); g.roundRect ? g.roundRect(cx - R - 14 * dpr, cy - R - 10 * dpr, 2 * R + 28 * dpr, R + 24 * dpr, 10 * dpr) : g.rect(cx - R, cy - R, 2 * R, R); g.fill();
     const toA = d => Math.PI + d * Math.PI / 180 * 1.8;
     g.lineWidth = 8 * dpr; g.strokeStyle = "rgba(255,255,255,.18)"; g.beginPath(); g.arc(cx, cy, R * .8, Math.PI, Math.PI * 2); g.stroke();
-    g.strokeStyle = "#1f9d55"; g.beginPath(); g.arc(cx, cy, R * .8, toA(15), toA(30)); g.stroke();
+    g.strokeStyle = "#1f9d55"; g.beginPath(); g.arc(cx, cy, R * .8, toA(10), toA(35)); g.stroke();
     const an = toA(st.ang); g.strokeStyle = "#fff"; g.lineWidth = 3 * dpr; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(an) * R * .9, cy + Math.sin(an) * R * .9); g.stroke();
     g.fillStyle = "#fff"; g.font = `800 ${13 * dpr}px ${SF}`; g.textAlign = "center"; g.fillText(Math.round(st.ang) + "°", cx, cy - 6 * dpr);
   }
   function drawGauge(W, H) { // how tight is the tourniquet
     const x = W * .3, y = H * .06, w = W * .4, h = 14 * dpr;
     g.fillStyle = "rgba(29,38,34,.85)"; g.fillRect(x - 6 * dpr, y - 6 * dpr, w + 12 * dpr, h + 26 * dpr);
-    g.fillStyle = "#3a4a44"; g.fillRect(x, y, w, h); g.fillStyle = "#1f9d55"; g.fillRect(x + w * .55 / 1.2, y, w * .3 / 1.2, h);
-    g.fillStyle = st.tight > .85 ? "#c0322a" : "#f2b33d"; g.fillRect(x, y + h * .3, w * Math.min(1, st.tight / 1.2), h * .4);
-    g.fillStyle = "#fff"; g.font = `700 ${10 * dpr}px ${SF}`; g.textAlign = "center"; g.fillText(st.tight > .85 ? "ZU FEST" : st.tight >= .55 ? "PASST" : "locker", x + w / 2, y + h + 13 * dpr);
+    g.fillStyle = "#3a4a44"; g.fillRect(x, y, w, h); g.fillStyle = "#1f9d55"; g.fillRect(x + w * .42 / 1.2, y, w * .5 / 1.2, h);
+    g.fillStyle = st.tight > .92 ? "#c0322a" : "#f2b33d"; g.fillRect(x, y + h * .3, w * Math.min(1, st.tight / 1.2), h * .4);
+    g.fillStyle = "#fff"; g.font = `700 ${10 * dpr}px ${SF}`; g.textAlign = "center"; g.fillText(st.tight > .92 ? "ZU FEST" : st.tight >= .42 ? "PASST" : "locker", x + w / 2, y + h + 13 * dpr);
     if (st.tight > .1) { g.fillStyle = "#3a6ad0"; g.fillRect(W * .1, H * .17, 14 * dpr, H * .7); } // the band on the arm
-    if (st.tight > .85) { g.fillStyle = `rgba(110,40,140,${Math.min(.35, (st.tight - .85) * 1.2)})`; g.fillRect(W * .78, 0, W * .22, H); } // the hand turns purple
+    if (st.tight > .92) { g.fillStyle = `rgba(110,40,140,${Math.min(.35, (st.tight - .92) * 1.2)})`; g.fillRect(W * .78, 0, W * .22, H); } // the hand turns purple
   }
   function drawTubes(W, H) { // three vacuum tubes on the holder, the current one filling
     const cols = ["#c0322a", "#8a3ab0", "#1f9d55"], bx = W * .66, by = H * .08, tw = 22 * dpr, th = H * .62;
-    g.fillStyle = "rgba(29,38,34,.85)"; g.fillRect(bx - 10 * dpr, by - 8 * dpr, 3 * (tw + 12 * dpr) + 8 * dpr, th + 30 * dpr);
-    for (let k = 0; k < 3; k++) {
-      const x = bx + k * (tw + 12 * dpr), f = k < st.tube ? 1 : k === st.tube ? Math.min(1.25, st.fill) : 0;
+    g.fillStyle = "rgba(29,38,34,.85)"; g.fillRect(bx - 10 * dpr, by - 8 * dpr, TUBES * (tw + 12 * dpr) + 8 * dpr, th + 30 * dpr);
+    for (let k = 0; k < TUBES; k++) {
+      const x = bx + k * (tw + 12 * dpr), f = k < st.tube ? 1 : k === st.tube ? Math.min(1.45, st.fill) : 0;
       g.fillStyle = "rgba(255,255,255,.85)"; g.fillRect(x, by + 10 * dpr, tw, th); g.fillStyle = cols[k]; g.fillRect(x - 2 * dpr, by, tw + 4 * dpr, 12 * dpr);
       g.fillStyle = "#8a0c14"; const fh = th * Math.min(1, f); g.fillRect(x + 2 * dpr, by + 10 * dpr + th - fh, tw - 4 * dpr, fh);
       g.strokeStyle = "#1d2622"; g.lineWidth = 1.5 * dpr; g.beginPath(); g.moveTo(x - 3 * dpr, by + 10 * dpr + th * .22); g.lineTo(x + tw + 3 * dpr, by + 10 * dpr + th * .22); g.stroke(); // fill line
-      if (k === st.tube && f >= .78) { g.strokeStyle = "#1f9d55"; g.lineWidth = 3 * dpr; g.strokeRect(x - 3 * dpr, by + 8 * dpr, tw + 6 * dpr, th + 4 * dpr); }
+      if (k === st.tube && f >= .68) { g.strokeStyle = "#1f9d55"; g.lineWidth = 3 * dpr; g.strokeRect(x - 3 * dpr, by + 8 * dpr, tw + 6 * dpr, th + 4 * dpr); }
     }
-    g.fillStyle = "#fff"; g.font = `700 ${10 * dpr}px ${SF}`; g.textAlign = "center"; g.fillText(`${Math.min(3, st.tube + 1)} / 3`, bx + 1.5 * (tw + 12 * dpr) - 6 * dpr, by + th + 22 * dpr);
+    g.fillStyle = "#fff"; g.font = `700 ${10 * dpr}px ${SF}`; g.textAlign = "center"; g.fillText(`${Math.min(TUBES, st.tube + 1)} / ${TUBES}`, bx + TUBES / 2 * (tw + 12 * dpr) - 6 * dpr, by + th + 22 * dpr);
   }
   function draw() {
     const W = cv.width, H = cv.height; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);

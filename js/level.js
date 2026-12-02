@@ -225,7 +225,7 @@ function buildLevel(idx) {
     const theta = Math.atan2(-dx, -dy);
     const cx = (x + .5) * S + dx * (S / 2 - .02), cz = (y + .5) * S + dy * (S / 2 - .02);
     const place = (obj, yPos, inset = 0, along = 0) => { obj.position.set(cx - dx * inset + (dy !== 0 ? along : 0), yPos, cz - dy * inset + (dx !== 0 ? along : 0)); obj.rotation.y = theta; group.add(obj); return obj; };
-    const planeM = (map, w, h, yy, inset = 0, transparent, along = 0) => { const mat = transparent ? new THREE.MeshStandardMaterial({ roughness: .8, map, transparent: true }) : lambert(0xffffff, map); if (transparent) lv.perMat.push(mat); const m = new THREE.Mesh(GEO.plane, mat); m.scale.set(w, h, 1); return place(m, yy, inset, along); };
+    const planeM = (map, w, h, yy, inset = 0, transparent, along = 0) => { const mat = transparent ? new THREE.MeshStandardMaterial({ roughness: .8, map, transparent: true }) : lambert(0xffffff, map); if (transparent) lv.perMat.push(mat); const m = new THREE.Mesh(GEO.plane, mat); m.scale.set(w, h, 1); m.userData.face = [x, y, dx, dy, w, h, yy]; return place(m, yy, inset, along); };
     const v = r();
     if (isBorder(x + dx, y + dy) && v < .22 && env.storm !== undefined && theme !== "radio") {
       const w = curtainWindow(windowMat); w.children.slice(3).forEach(c => w.remove(c)); place(w, 1.75, .01); lv.windows.push(w); openWindow(lv, x, y, dx, dy, w, theme); continue;
@@ -482,10 +482,10 @@ function buildLevel(idx) {
     if ((lv.start && x === lv.start[0] && y === lv.start[1]) || (lv.exit && x === lv.exit[0] && y === lv.exit[1])) continue;
     const wx = (x + .5) * S + dx * 1.05, wz = (y + .5) * S + dy * 1.05, kind = r();
     if (theme === "cellar") { const b = boxMesh(.6, .5, .6, 0x8a6f52); b.position.set(wx, .25, wz); b.rotation.y = r() * 3; group.add(b); }
-    else if (theme === "derma") { group.add(at(mesh(GEO.pot, lambert(0xe8e2d8), 1), wx, .2, wz)); group.add(at(mesh(GEO.leaf, lambert(0x5aa05a), 1), wx, .6, wz)); }
+    else if (theme === "derma") { const pl = livePlant(true); pl.position.set(wx, 0, wz); group.add(pl); }
     else if (kind < .4) { group.add(at(mesh(GEO.pole, lambert(0xb9c1bc), 1), wx, .95, wz)); group.add(at(boxMesh(.18, .28, .06, 0xd8eef8), wx + .1, 1.75, wz)); group.add(at(mesh(GEO.ball, lambert(0x444444), .1, .03, .1), wx, .03, wz)); }
     else if (kind < .7) { const ws = wetSign(); ws.position.set(wx, 0, wz); ws.rotation.y = r() * 3; group.add(ws); if (Q.detail) { const pd = puddle(1.1 + r() * .6); pd.position.x = wx + .35; pd.position.z = wz + .3; group.add(pd); dyn(pd); } }
-    else { const ch2 = new THREE.Group(); ch2.add(at(boxMesh(.55, .06, .55, 0x2b2f33), 0, .5, 0)); ch2.add(at(boxMesh(.55, .55, .05, 0x2b2f33), 0, .8, -.27)); for (const s of [-1, 1]) { const wh = mesh(GEO.wheel, lambert(0x777777), .9, .3, .9); wh.rotation.z = Math.PI / 2; wh.position.set(s * .32, .3, 0); ch2.add(wh); } ch2.position.set(wx, 0, wz); ch2.rotation.y = r() * 3; group.add(ch2); }
+    else { const ch2 = wheelchair(); ch2.position.set(wx, 0, wz); ch2.rotation.y = r() * 6.28; group.add(ch2); } // the same proper wheelchair everywhere
   }
 
   // lab papers (off to the side, avoidable)
@@ -541,9 +541,14 @@ function buildLevel(idx) {
   const lineGeo = new THREE.PlaneGeometry(.2, 1); lineGeo.rotateX(-Math.PI / 2); lv.perGeo.push(lineGeo);
   lv.navi = new THREE.InstancedMesh(lineGeo, lv.naviMat, 90); lv.navi.count = 0; lv.navi.frustumCulled = false; group.add(lv.navi);
   const chev = new THREE.Shape(); chev.moveTo(-.12, -.07); chev.lineTo(0, .07); chev.lineTo(.12, -.07); chev.lineTo(.05, -.07); chev.lineTo(0, -.025); chev.lineTo(-.05, -.07); chev.closePath();
-  const chevGeo = new THREE.ShapeGeometry(chev); chevGeo.rotateX(-Math.PI / 2); chevGeo.scale(1.5, 1, 1.5); lv.perGeo.push(chevGeo);
-  lv.chevMat = new THREE.MeshBasicMaterial({ color: 0x3fd98a, transparent: true, opacity: .5, depthWrite: false, toneMapped: false }); lv.perMat.push(lv.chevMat);
-  lv.chev = new THREE.InstancedMesh(chevGeo, lv.chevMat, 60); lv.chev.count = 0; lv.chev.frustumCulled = false; group.add(lv.chev);
+  // floor arrows: a bright chevron on a dark outline, so they read on light floors in daylight as well as in the dark
+  const chevGeo = new THREE.ShapeGeometry(chev); chevGeo.rotateX(-Math.PI / 2); chevGeo.scale(1.8, 1, 1.8); lv.perGeo.push(chevGeo);
+  const outGeo = new THREE.ShapeGeometry(chev); outGeo.rotateX(-Math.PI / 2); outGeo.scale(2.35, 1, 2.35); outGeo.translate(0, -.004, .02); lv.perGeo.push(outGeo);
+  const brightEnv = !env.dark;
+  lv.chevMat = new THREE.MeshBasicMaterial({ color: brightEnv ? 0x22e07a : 0x3fd98a, transparent: true, opacity: brightEnv ? .95 : .6, depthWrite: false, toneMapped: false }); lv.perMat.push(lv.chevMat);
+  lv.chevOutMat = new THREE.MeshBasicMaterial({ color: 0x06331c, transparent: true, opacity: brightEnv ? .6 : .35, depthWrite: false }); lv.perMat.push(lv.chevOutMat);
+  lv.chevOut = new THREE.InstancedMesh(outGeo, lv.chevOutMat, 60); lv.chevOut.count = 0; lv.chevOut.frustumCulled = false; lv.chevOut.renderOrder = 1; group.add(lv.chevOut);
+  lv.chev = new THREE.InstancedMesh(chevGeo, lv.chevMat, 60); lv.chev.count = 0; lv.chev.frustumCulled = false; lv.chev.renderOrder = 2; group.add(lv.chev);
 
   lv.startYaw = 0;
   for (const [dx, dy] of DIRS) if (openTile(lv.start[0] + dx, lv.start[1] + dy)) { lv.startYaw = Math.atan2(-dx, -dy); break; }

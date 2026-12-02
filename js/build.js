@@ -46,6 +46,27 @@ const LOCKED = [
 ];
 
 /* object on the wall of tile (x,y) towards (dx,dy). col = [width along wall, depth into room] in metres adds a player collider. */
+/* the same, but only where there really is a wall: behind the tile and along the whole width of the thing.
+   Rooms are not always where they used to be; a hole punched into thin air looks silly. */
+function wallPlaceSafe(lv, obj, x, y, dx, dy, along = 0, yPos = 0, col) {
+  if (col) return wallPlace(lv, obj, x, y, dx, dy, along, yPos, col); // furniture stays where it always stood
+  for (const k of [-.45, 0, .45]) { const sh = Math.round((along + k) / S), tx = x + (dy ? sh : 0), ty = y + (dx ? sh : 0);
+    if (cell(tx + dx, ty + dy) !== "#" || solidMove(cell(tx, ty))) return obj; } // no wall there: leave it out (not added to the scene)
+  return wallPlace(lv, obj, x, y, dx, dy, along, yPos, col);
+}
+const bicepsPosterTex = () => canvasTex(256, 360, (g, w, h) => {
+  const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, "#1f4f7a"); bg.addColorStop(1, "#2a6a9a"); g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  g.fillStyle = "#f2c94c"; g.font = "900 26px sans-serif"; g.textAlign = "center"; g.fillText("BIZEPS", w / 2, 36); g.fillText("DES MONATS", w / 2, 64);
+  // a flexed arm: upper arm, bulging biceps, forearm up, fist
+  const skin = "#e8b58c", dark = "#b07a52"; g.lineCap = "round"; g.lineJoin = "round";
+  g.fillStyle = skin; g.strokeStyle = dark; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(30, 240); g.lineTo(150, 240); g.quadraticCurveTo(178, 238, 182, 210); g.lineTo(190, 120); g.quadraticCurveTo(192, 104, 210, 104); g.quadraticCurveTo(228, 106, 226, 126); g.lineTo(214, 236); g.quadraticCurveTo(206, 282, 150, 286); g.lineTo(30, 286); g.closePath(); g.fill(); g.stroke();
+  g.beginPath(); g.ellipse(100, 236, 62, 40, 0, Math.PI, 0); g.fill(); g.stroke(); // the biceps
+  g.beginPath(); g.ellipse(208, 102, 26, 22, 0, 0, 7); g.fill(); g.stroke(); // fist
+  g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = 5; g.beginPath(); g.arc(96, 236, 44, Math.PI * 1.2, Math.PI * 1.65); g.stroke(); // shine
+  g.strokeStyle = "rgba(120,60,40,.5)"; g.lineWidth = 2; g.beginPath(); g.moveTo(70, 226); g.quadraticCurveTo(100, 214, 128, 228); g.stroke(); // a vein
+  g.fillStyle = "#fff"; g.font = "800 20px sans-serif"; g.fillText("Dr. Kreuzer · 52 cm", w / 2, 318); g.font = "italic 600 15px sans-serif"; g.fillText("„Leg day is a myth.“", w / 2, 344);
+}, "bicepsPoster");
 function wallPlace(lv, obj, x, y, dx, dy, along = 0, yPos = 0, col) {
   const fx = (x + .5) * S + dx * S / 2, fz = (y + .5) * S + dy * S / 2;
   obj.position.set(fx + (dy ? along : 0), yPos, fz + (dx ? along : 0)); obj.rotation.y = Math.atan2(-dx, -dy); lv.group.add(obj);
@@ -281,12 +302,12 @@ function decorateSafeRoom(lv, reg, theme, r) {
 function decorateDoctorsRoom(lv, reg) {
   const X = t => t * S, P = (o, x, y, z, ry = 0) => { o.position.set(x, y, z); o.rotation.y = ry; lv.group.add(o); return o; };
   // desk 1: KIS + mail, the computer you can use
-  const d1 = workstation([kisTex(), mailTex()]); wallPlace(lv, d1, 1, 3, -1, 0, 0, 0, [1.7, .78]);
+  const d1 = workstation([kisTex(), mailTex()]); wallPlaceSafe(lv, d1, 1, 3, -1, 0, 0, 0, [1.7, .78]);
   d1.add(at(phoneModel(), .62, .78, .48)); d1.add(at(mugModel("WORLD'S|OKAYEST DOC"), -.66, .78, .52)); d1.add(at(paperStack(9), -.5, .78, .25)); d1.add(at(deskLamp(), .68, .78, .12)); d1.add(at(penCup(), .45, .78, .14));
   [["Feierabend|17:00|(haha)", "#fff59a", -.58], ["PW:|Sommer2019!", "#ff9fd0", .02], ["Dr. Kurz|→ 40 €", "#9fe0ff", .58]].forEach(([t, c, x]) => d1.add(at(plate(stickyTex(t, c), .1, .1), x, 1.3, .26)));
   lv.props.push({ kind: "pc", x: 1.35, y: 3.5 });
   // desk 2: solitaire + roster, the landline
-  const d2 = workstation([solitaireTex(), rosterTex()]); wallPlace(lv, d2, 4, 3, 1, 0, 0, 0, [1.7, .78]);
+  const d2 = workstation([solitaireTex(), rosterTex()]); wallPlaceSafe(lv, d2, 4, 3, 1, 0, 0, 0, [1.7, .78]);
   d2.add(at(phoneModel(), -.62, .78, .48)); d2.add(at(mugModel("BESTER ARZT|2009", true, true), .66, .78, .5)); d2.add(at(paperStack(14), .5, .78, .24)); d2.add(at(deskLamp(false), -.68, .78, .12));
   const printer = grp(at(boxMesh(.45, .22, .36, 0xe8e8e4), 0, .11, 0), at(boxMesh(.3, .01, .2, 0xffffff), 0, .23, .1)); printer.add(at(plate(stickyTex("PAPIER-|STAU|seit Mo", "#fff59a"), .12, .12), 0, .13, .185)); d2.add(at(printer, .3, .78, .5));
   lv.props.push({ kind: "phone", x: 4.65, y: 3.5 });
@@ -295,35 +316,35 @@ function decorateDoctorsRoom(lv, reg) {
   P(officeChair(false, 0x3f4a6a), X(4.4), 0, X(3.55), Math.PI / 2);
   const tipped = officeChair(false, 0x5a3a3a); tipped.rotation.z = Math.PI / 2 - .1; tipped.position.set(X(3.1), .3, X(2.25)); lv.group.add(tipped);
   // on-call bed against the north wall
-  const bed = onCallBed(); wallPlace(lv, bed, 2, 1, 0, -1, 0, 0, [1.22, 2.28]);
+  const bed = onCallBed(); wallPlaceSafe(lv, bed, 2, 1, 0, -1, 0, 0, [1.22, 2.28]);
   lv.props.push({ kind: "sofa", x: 2.5, y: 1.95, room: reg, bed: true });
-  wallPlace(lv, corkBoard(), 1, 1, 0, -1, 0, 1.75);
-  wallPlace(lv, binderShelf(1.6, 2.1), 3, 1, 0, -1, 0, 0, [1.6, .45]);
-  wallPlace(lv, whiteboard(escapeBoardTex(), 2.3, 1.3), 4, 1, 0, -1, 0, 1.65);
-  wallPlace(lv, plate(textTex(["FLUCHT-ZENTRALE"], "#c0322a", "#fff", 512, 90, 50), 1.4, .25), 4, 1, 0, -1, 0, 2.55).position.y = 2.55;
+  wallPlaceSafe(lv, corkBoard(), 1, 1, 0, -1, 0, 1.75);
+  wallPlaceSafe(lv, binderShelf(1.6, 2.1), 3, 1, 0, -1, 0, 0, [1.6, .45]);
+  wallPlaceSafe(lv, whiteboard(escapeBoardTex(), 2.3, 1.3), 4, 1, 0, -1, 0, 1.65);
+  wallPlaceSafe(lv, plate(textTex(["FLUCHT-ZENTRALE"], "#c0322a", "#fff", 512, 90, 50), 1.4, .25), 4, 1, 0, -1, 0, 2.55).position.y = 2.55;
   lv.props.push({ kind: "v", x: 4.5, y: 1.55 });
   // kitchenette on the west wall
   const sb = sideboard(1.7); sb.add(at(coffeeMachine(), -.45, .9, 0)); sb.add(at(microwave(), .4, .9, 0)); sb.add(at(mugModel("NUR|KURZ", false), .02, .9, .35));
-  wallPlace(lv, sb, 1, 2, -1, 0, 0, 0, [1.75, .6]);
+  wallPlaceSafe(lv, sb, 1, 2, -1, 0, 0, 0, [1.75, .6]);
   lv.props.push({ kind: "brew", x: 1.3, y: 2.35 });
-  wallPlace(lv, framed(posterTex({ bg: "#c0322a", t: "FEIERABEND", b: ["ist ein Gerücht.", "— Ihre Verwaltung"], i: "🕔" }), .6, .82, 0x2a2a2a), 1, 2, -1, 0, 0, 1.95);
+  wallPlaceSafe(lv, framed(posterTex({ bg: "#c0322a", t: "FEIERABEND", b: ["ist ein Gerücht.", "— Ihre Verwaltung"], i: "🕔" }), .6, .82, 0x2a2a2a), 1, 2, -1, 0, 0, 1.95);
   // east wall: window, coat rack
-  const win = curtainWindow(lv.windowMat); wallPlace(lv, win, 4, 2, 1, 0, 0, 1.75); lv.windows.push(win);
+  const win = curtainWindow(lv.windowMat); wallPlaceSafe(lv, win, 4, 2, 1, 0, 0, 1.75); lv.windows.push(win);
   P(coatRack(), X(4.82), 0, X(1.4)); addCollider(lv, X(4.7), X(1.25), X(5), X(1.55));
   // south wall: calendar, bin, plant, clock above the door
-  wallPlace(lv, plate(calendarTex(), .5, .62), 1, 3, 0, 1, .3, 1.6);
-  wallPlace(lv, trashBin(true), 2, 3, 0, 1, -.7, 0, [.55, .55]);
-  const plant = deadPlant(); wallPlace(lv, plant, 2, 3, 0, 1, .55, 0, [.5, .5]);
+  wallPlaceSafe(lv, plate(calendarTex(), .5, .62), 1, 3, 0, 1, .3, 1.6);
+  wallPlaceSafe(lv, trashBin(true), 2, 3, 0, 1, -.7, 0, [.55, .55]);
+  const plant = deadPlant(); wallPlaceSafe(lv, plant, 2, 3, 0, 1, .55, 0, [.5, .5]);
   plant.add(at(plate(stickyTex("hat|gekündigt", "#ffffff"), .14, .14), 0, .22, .23));
   const c = dyn(new THREE.Group()); const face = mesh(GEO.disc, lambert(0xffffff, clockTex()), .3, 1, .3); face.rotation.x = Math.PI / 2; c.add(face);
   const hp = new THREE.Group(), mp = new THREE.Group(); hp.add(at(mesh(GEO.box, basic(0x111111), .02, .12, .01), 0, .06, 0)); mp.add(at(mesh(GEO.box, basic(0x111111), .014, .19, .01), 0, .095, 0)); hp.position.z = mp.position.z = .03; c.add(hp, mp);
-  wallPlace(lv, c, 3, 3, 0, 1, 0, 2.72); lv.clocks.push({ h: hp, m: mp });
+  wallPlaceSafe(lv, c, 3, 3, 0, 1, 0, 2.72); lv.clocks.push({ h: hp, m: mp });
   // more life: fridge with a threat, art, family photo, fan, pizza tower
   const fridge = grp(at(boxMesh(.6, .85, .6, 0xf2f2ee), 0, .43, .3), at(boxMesh(.04, .3, .03, 0x9aa3a0), .24, .55, .61));
   fridge.add(at(plate(stickyTex("MEIN|JOGHURT!|Finger weg", "#ff9fd0"), .16, .16), -.05, .62, .605));
-  wallPlace(lv, fridge, 4, 3, 0, 1, -.95, 0, [.62, .62]);
-  wallPlace(lv, funnyArt(0), 4, 1, 1, 0, .2, 1.7);
-  wallPlace(lv, plate(textTex(["WICHTIGE NUMMERN", "Chef: nie anrufen", "IT: hat Urlaub", "Mama: 0171-…"], "#fffbe6", "#1d2622", 256, 200, 22), .45, .36), 1, 2, -1, 0, -1.05, 1.6);
+  wallPlaceSafe(lv, fridge, 4, 3, 0, 1, -.95, 0, [.62, .62]);
+  wallPlaceSafe(lv, funnyArt(0), 4, 1, 1, 0, .2, 1.7);
+  wallPlaceSafe(lv, plate(textTex(["WICHTIGE NUMMERN", "Chef: nie anrufen", "IT: hat Urlaub", "Mama: 0171-…"], "#fffbe6", "#1d2622", 256, 200, 22), .45, .36), 1, 2, -1, 0, -1.05, 1.6);
   d1.add(at(grp(at(boxMesh(.16, .2, .02, 0x3a2a1a), 0, .1, 0), at(plate(paintingTex(), .13, .16), 0, .1, .012)), -.3, .78, .1));
   d1.children[d1.children.length - 1].rotation.x = -.2;
   const fan = grp(at(mesh(GEO.cyl, lambert(0xe8e8e4), .07, .02, .07), 0, .01, 0), at(mesh(GEO.cyl, lambert(0xe8e8e4), .012, .25, .012), 0, .14, 0), at(mesh(GEO.torus, lambert(0xd8d8d4), .12, .12, .2), 0, .32, .02));
@@ -351,11 +372,11 @@ function roughUpDoctorsRoom(lv, reg) {
   spill.rotation.x = -Math.PI / 2; spill.position.set(X(1.6), .017, X(2.8)); lv.group.add(spill);
   // walls: damp, mould behind the bed, grime, peeling paint, a hole someone punched, scribbles
   const W = [[1, 1, 0, -1, -.9, WALL_H - .6, "damp"], [2, 1, 0, -1, .9, .5, "mold"], [3, 3, 0, 1, .4, WALL_H - .8, "grime"], [1, 3, -1, 0, .5, 1.7, "peel"], [4, 2, 1, 0, -.9, .7, "mold"], [3, 1, 0, -1, -.9, WALL_H - .7, "grime"], [4, 3, 1, 0, .6, 1.9, "peel"]];
-  for (const [x, y, dx, dy, along, h, k] of W) wallPlace(lv, decal(SHABBY_TEX[k](), k === "mold" ? 1.6 : 1, k === "grime" ? 1.6 : 1.2), x, y, dx, dy, along, h).position.add(new THREE.Vector3(-dx * .013, 0, -dy * .013));
+  for (const [x, y, dx, dy, along, h, k] of W) wallPlaceSafe(lv, decal(SHABBY_TEX[k](), k === "mold" ? 1.6 : 1, k === "grime" ? 1.6 : 1.2), x, y, dx, dy, along, h).position.add(new THREE.Vector3(-dx * .013, 0, -dy * .013));
   const hole = decal(canvasTex(128, 128, g => { g.fillStyle = "rgba(25,22,20,.95)"; g.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.28, rr = 22 + (i % 3) * 9; g.lineTo(64 + Math.cos(a) * rr, 64 + Math.sin(a) * rr); } g.fill(); g.strokeStyle = "rgba(30,30,30,.6)"; g.lineWidth = 2; for (let i = 0; i < 7; i++) { const a = i * .9; g.beginPath(); g.moveTo(64 + Math.cos(a) * 30, 64 + Math.sin(a) * 30); g.lineTo(64 + Math.cos(a) * 62, 64 + Math.sin(a) * 58); g.stroke(); } }, "wallHole"), .45, .45);
-  wallPlace(lv, hole, 3, 3, 0, 1, -.6, 1.1).position.add(new THREE.Vector3(0, 0, -.013));
-  wallPlace(lv, decal(scribbleTex("Hier hat Dr. Kurz 2017 geschlafen.\nEr ist nie aufgewacht."), .95, .36), 2, 1, 0, -1, -.95, 1.45).position.add(new THREE.Vector3(0, 0, .013));
-  wallPlace(lv, decal(scribbleTex("Tage bis Feierabend: ∞"), .8, .3), 4, 3, 1, 0, -.3, 1.25).position.add(new THREE.Vector3(-.013, 0, 0));
+  wallPlaceSafe(lv, hole, 3, 3, 0, 1, -.6, 1.1).position.add(new THREE.Vector3(0, 0, -.013));
+  wallPlaceSafe(lv, decal(scribbleTex("Hier hat Dr. Kurz 2017 geschlafen.\nEr ist nie aufgewacht."), .95, .36), 2, 1, 0, -1, -.95, 1.45).position.add(new THREE.Vector3(0, 0, .013));
+  wallPlaceSafe(lv, decal(scribbleTex("Tage bis Feierabend: ∞"), .8, .3), 4, 3, 1, 0, -.3, 1.25).position.add(new THREE.Vector3(-.013, 0, 0));
   // ceiling: a missing panel with a dangling one and a cable
   lv.group.add(at(boxMesh(.62, .02, .62, 0x0b0c0c), X(3.6), WALL_H - .012, X(2.3)));
   const pnl = boxMesh(.6, .02, .6, 0xc8c8bc); pnl.position.set(X(3.6) + .3, WALL_H - .4, X(2.3)); pnl.rotation.z = 1.0; lv.group.add(pnl);
@@ -385,7 +406,24 @@ function routeModel(obj) {
     g.add(at(mesh(GEO.cyl, lambert(0x2a2a2a), .05, .07, .05), -.1, .86, .25)); g.add(at(mesh(GEO.ball, lambert(0xc0322a), .045), -.1, .95, .25)); g.add(at(boxMesh(.18, .02, .12, 0x2d3f8f), .15, .83, .25));
     g.add(at(plate(textTex(["STEMPEL", "nur mit Formular"], "#2d3f8f", "#fff", 256, 110, 30), .5, .21), 0, 1.4, .02));
   } else if (obj === "poster") {
-    g.add(at(plate(textTex(["BIZEPS DES MONATS", "Dr. Kreuzer · 52 cm", "„Leg day is a myth“"], "#2a5f8a", "#fff", 256, 200, 30), .8, .62), 0, 1.6, .02));
+    // the poster: a flexed arm, the name, the circumference. Below it, in a lit glass case on a pedestal: the plaster cast of the very arm.
+    g.add(at(plate(bicepsPosterTex(), .86, 1.2), -.55, 1.55, .02));
+    const ped = grp(at(boxMesh(.5, .9, .5, 0xf0efe8), 0, .45, 0), at(boxMesh(.56, .05, .56, 0xc8c2b4), 0, .92, 0), at(boxMesh(.56, .05, .56, 0xc8c2b4), 0, .025, 0));
+    ped.add(at(plate(textTex(["BIZEPS DES MONATS", "Gipsabdruck · Dr. Kreuzer", "52 cm · bitte nicht berühren"], "#c9a227", "#1d2622", 256, 110, 20), .4, .17), 0, .66, .252));
+    const plaster = lambert(0xf4f1ea), arm = new THREE.Group();
+    arm.add(at(mesh(GEO.cyl, plaster, .055, .3, .055).rotateZ(Math.PI / 2), -.02, 0, 0)); // upper arm
+    arm.add(at(mesh(GEO.ball, plaster, .1, .075, .07), -.03, .045, 0)); // the biceps, flexed
+    arm.add(at(mesh(GEO.ball, plaster, .06, .06, .06), .13, 0, 0)); // elbow
+    arm.add(at(mesh(GEO.cyl, plaster, .045, .26, .045), .15, .13, 0)); // forearm, up
+    arm.add(at(mesh(GEO.ball, plaster, .055, .06, .05), .15, .28, 0)); // fist
+    arm.add(at(mesh(GEO.ball, plaster, .065, .03, .065), -.17, 0, 0)); // the cut at the shoulder
+    arm.scale.setScalar(1.45); arm.position.set(-.02, 1.07, 0); ped.add(arm);
+    ped.add(at(boxMesh(.44, .06, .44, 0x1a1418), 0, .98, 0)); // black velvet under the cast
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) ped.add(at(boxMesh(.025, .58, .025, 0x3a2a1a), sx * .255, 1.24, sz * .255)); // the frame of the case
+    const glass = new THREE.Mesh(GEO.box, new THREE.MeshStandardMaterial({ color: 0xcfe6ee, transparent: true, opacity: .2, roughness: .05, metalness: .3, depthWrite: false })); glass.scale.set(.52, .58, .52); glass.position.y = 1.24; ped.add(glass);
+    ped.add(at(boxMesh(.54, .03, .54, 0x2a2a2a), 0, 1.54, 0));
+    const spot = sprite(glowTex("rgba(255,240,190,1)"), .9, .9); spot.material = spot.material.clone(); spot.material.blending = THREE.AdditiveBlending; spot.material.depthWrite = false; spot.material.opacity = .45; spot.position.set(0, 1.25, 0); ped.add(spot);
+    ped.position.set(.5, 0, .5); g.add(ped);
   } else if (["binder", "lanyard", "ringlight", "lunchbox", "helmet"].includes(obj)) {
     // a small shelf with the thing on it
     g.add(at(rmesh(.7, .04, .32, .015, 0x8a6a4a), 0, 1.0, .17)); for (const sx of [-1, 1]) g.add(at(boxMesh(.03, .2, .25, 0x5a4a3a), sx * .3, .9, .14));
@@ -501,12 +539,12 @@ function decorateShabby(lv, theme, r) {
       if (cell(x, y) !== "." || zoneAt(lv, x, y) !== 1 || used.has(x + "," + y)) continue; used.add(x + "," + y);
       for (const [dx, dy] of DIRS) if (cell(x + dx, y + dy) === "#" && r() < .55) {
         const v = r(), along = (r() - .5) * 1.6;
-        if (v < .35) wallPlace(lv, decal(SHABBY_TEX.peel(), .5 + r() * .5, .5 + r() * .5), x, y, dx, dy, along, .4 + r() * 1.8).position.add(new THREE.Vector3(-dx * .012, 0, -dy * .012));
-        else if (v < .65) wallPlace(lv, decal(SHABBY_TEX.damp(), 1 + r() * .6, 1.1), x, y, dx, dy, along, WALL_H - .6).position.add(new THREE.Vector3(-dx * .012, 0, -dy * .012));
-        else if (v < .78) wallPlace(lv, decal(scribbleTex(SCRIBBLES[Math.floor(r() * SCRIBBLES.length)]), .9, .34), x, y, dx, dy, along, 1.15 + r() * .5).position.add(new THREE.Vector3(-dx * .012, 0, -dy * .012));
-        else if (v < .84) wallPlace(lv, decal(SHABBY_TEX.mold(), 1.3 + r() * .7, 1.3), x, y, dx, dy, along, .6).position.add(new THREE.Vector3(-dx * .013, 0, -dy * .013));
-        else if (v < .9) wallPlace(lv, decal(SHABBY_TEX.grime(), .9, 1.6), x, y, dx, dy, along, WALL_H - .8).position.add(new THREE.Vector3(-dx * .013, 0, -dy * .013));
-        else if (v < .95) { const c = new THREE.Mesh(GEO.cable, lambert(0x1a1a1a)); wallPlace(lv, c, x, y, dx, dy, along, WALL_H - .6).position.add(new THREE.Vector3(-dx * .06, 0, -dy * .06)); c.rotation.z = .15; }
+        if (v < .35) wallPlaceSafe(lv, decal(SHABBY_TEX.peel(), .5 + r() * .5, .5 + r() * .5), x, y, dx, dy, along, .4 + r() * 1.8).position.add(new THREE.Vector3(-dx * .012, 0, -dy * .012));
+        else if (v < .65) wallPlaceSafe(lv, decal(SHABBY_TEX.damp(), 1 + r() * .6, 1.1), x, y, dx, dy, along, WALL_H - .6).position.add(new THREE.Vector3(-dx * .012, 0, -dy * .012));
+        else if (v < .78) wallPlaceSafe(lv, decal(scribbleTex(SCRIBBLES[Math.floor(r() * SCRIBBLES.length)]), .9, .34), x, y, dx, dy, along, 1.15 + r() * .5).position.add(new THREE.Vector3(-dx * .012, 0, -dy * .012));
+        else if (v < .84) wallPlaceSafe(lv, decal(SHABBY_TEX.mold(), 1.3 + r() * .7, 1.3), x, y, dx, dy, along, .6).position.add(new THREE.Vector3(-dx * .013, 0, -dy * .013));
+        else if (v < .9) wallPlaceSafe(lv, decal(SHABBY_TEX.grime(), .9, 1.6), x, y, dx, dy, along, WALL_H - .8).position.add(new THREE.Vector3(-dx * .013, 0, -dy * .013));
+        else if (v < .95) { const c = new THREE.Mesh(GEO.cable, lambert(0x1a1a1a)); wallPlaceSafe(lv, c, x, y, dx, dy, along, WALL_H - .6).position.add(new THREE.Vector3(-dx * .06, 0, -dy * .06)); c.rotation.z = .15; }
       }
       const fv = r();
       if (fv < .3) { const d = decal(SHABBY_TEX.crack(), 1.4, 1.4); d.rotation.x = -Math.PI / 2; d.rotation.z = r() * 6; d.position.set((x + .2 + r() * .6) * S, .015, (y + .2 + r() * .6) * S); lv.group.add(d); }

@@ -110,7 +110,7 @@ setTimeout(() => {
 }, 1600);
 
 // ---------- after an update: a small card "Neu in dieser Version" for players who have been here before ----------
-const NEWS = ["🌩️ Gewitter: Wer nachts aus dem Fenster schaut, sieht manchmal einen echten Blitz. Der Himmel wird gleißend hell, dann rollt der Donner.", "🪴 Neue Topfpflanzen: Einblatt mit weißen Blüten, blühende Büsche, Gummibäume. Und keine schwebt mehr an der Wand.", "🤫 Flüstern und der Untote sind jetzt sehr leise."];
+const NEWS = ["💉 Blutabnahme und Zugang: kürzer (7 statt 9 Schritte), viel nachsichtiger und im Querformat spielbar.", "📺 Die Grusel-Fernseher melden sich jetzt alle paar Sekunden, wenn du hinsiehst.", "➡️ Die Wegpfeile am Boden sind im Hellen besser zu sehen.", "💪 Der Bizeps des Monats hängt jetzt als Poster in der Orthopädie. Darunter: der Gipsabdruck, in einer Vitrine. Und Dr. Glatt erklärt, wofür sie das Foto braucht.", "🦽 Alle Rollstühle sehen jetzt gleich gut aus. Kein Fleck schwebt mehr im Dienstzimmer."];
 function showNews() {
   const seen = store.get("hospital-escape-news"); store.set("hospital-escape-news", GAME_VERSION);
   if (!seen || seen === GAME_VERSION || !store.get("hospital-escape-welcome") || mode !== "title") return;

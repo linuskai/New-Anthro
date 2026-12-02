@@ -282,7 +282,7 @@ function placeTVs() {
     if (level.tvs.length >= 3) break;
     if (level.tvs.some(t => Math.hypot(t.x - sp[0], t.y - sp[1]) < 9) || (level.handBoxes || []).some(b => Math.hypot(b.x - sp[0] - .5, b.y - sp[1] - .5) < 3)) continue;
     const tv = tvModel(); tv.g.scale.setScalar(1.15); wallPlace(level, tv.g, sp[0], sp[1], sp[2], sp[3], 0, 2.25); tv.g.position.x -= sp[2] * .41; tv.g.position.z -= sp[3] * .41; tv.g.rotation.x = 0;
-    Object.assign(tv, { x: sp[0] + .5, y: sp[1] + .5, nx: -sp[2], ny: -sp[3], show: 0, line: "", next: 4 + Math.random() * 8, drawT: 0, off: 0 });
+    Object.assign(tv, { x: sp[0] + .5, y: sp[1] + .5, nx: -sp[2], ny: -sp[3], show: 0, line: "", next: 1.5 + Math.random() * 3, drawT: 0, off: 0 });
     drawTV(tv, 0); level.tvs.push(tv);
   }
 }
@@ -297,7 +297,7 @@ function tvTick(dt, time) {
     // which way to look: where you stand, seen from the screen
     const rx = tv.ny, ry = -tv.nx; tv.look = ((player.x - tv.x) * rx + (player.y - tv.y) * ry) / Math.max(1.5, d) * 1.6;
     if (d < 12 && (tv.next -= dt) <= 0 && tv.show <= 0) {
-      tv.next = 9 + Math.random() * 14; tv.line = pick(TV_LINES); tv.show = 2.4 + Math.random();
+      tv.next = 3 + Math.random() * 4; tv.line = pick(TV_LINES.filter(l => l !== tv.line)); tv.show = 2.6 + Math.random() * 1.2;
       noise(0, .5, 2500, .5, .025); if (tv.line === "ICH SEHE DICH") tone(55, 0, 1.8, "sine", .06, 48);
       if (d < 8 && Math.random() < .35) setMsg(pick(["Der Fernseher in der Ecke. War der eben schon an?", "Schnee auf dem Bildschirm. Und dazwischen: etwas, das dich meint.", "Niemand hat die Fernbedienung. Es gibt keine Fernbedienung."]), 3.2, true);
     }

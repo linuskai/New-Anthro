@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="hx-build" content="60">
+<meta name="hx-build" content="61">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Hospital Escape 3D</title>
 <meta name="description" content="Dein Dienst ist vorbei. Das Krankenhaus sieht das anders. Ein bissiges 3D-Fluchtspiel aus dem Klinikalltag.">
@@ -698,7 +698,13 @@ body.land.hudmin #hudMsg { display: none; }
 .iv-foot { display: flex; justify-content: space-between; font: 700 13px/1 var(--mono); } .iv-lost { color: #c0322a; }
 .iv-prog { display: flex; flex-wrap: wrap; gap: 3px; } .iv-prog span { font: 700 10.5px/1 var(--display); letter-spacing: .03em; padding: 4px 6px; border-radius: 10px; background: #e3e8e4; color: #6a7a72; } .iv-prog span.ok { background: #d8f0e2; color: #1f7a4a; } .iv-prog span.now { background: #1f7a8c; color: #fff; }
 .iv-act { touch-action: none; user-select: none; -webkit-user-select: none; }
-@media (orientation: landscape) and (max-height: 520px) { .iv-card { width: min(100%, 760px); grid-template-columns: 1fr 1fr; } .iv-head, .iv-msg, .iv-foot { grid-column: 1 / -1; } .iv-cv { height: 52vh; } .iv-steps { grid-template-columns: 1fr 1fr; align-content: start; } }
+@media (orientation: landscape) and (max-height: 520px) { /* side by side: the arm on the left, instructions and the button on the right, all of it on one screen */
+  #access { padding: 6px max(6px, env(safe-area-inset-right)) 6px max(6px, env(safe-area-inset-left)); }
+  .iv-card { width: min(100%, 940px); max-width: calc(100vw - 12px); min-width: 0; box-sizing: border-box; max-height: calc(100vh - 12px); grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr auto; gap: 6px 12px; padding: 8px 10px; align-items: start; }
+  .iv-head { grid-column: 1 / -1; display: flex; gap: 10px; align-items: baseline; min-width: 0; } .iv-head b { font-size: 15px; white-space: nowrap; } .iv-head small { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .iv-cv { grid-column: 1; grid-row: 2 / span 4; height: calc(100vh - 66px); }
+  .iv-msg { grid-column: 2; grid-row: 2; font-size: 14px; } .iv-prog { grid-column: 2; grid-row: 3; } .iv-skill { grid-column: 2; grid-row: 4; align-self: end; } .iv-foot { grid-column: 2; grid-row: 5; }
+  .iv-act, .iv-stretch { padding: 12px 8px; font-size: 16px; } }
 
 /* night shift: found! */
 .jumpscare { position: fixed; inset: 0; z-index: 9; pointer-events: none; display: grid; place-items: center; align-content: center; gap: 6px; background: radial-gradient(circle, rgba(120,0,0,.35), rgba(20,0,0,.85)); animation: scare 1.5s ease-out forwards; }

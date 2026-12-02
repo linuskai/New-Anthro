@@ -134,9 +134,9 @@ function updateNavi(dt) {
   naviTarget = targetOf(o);
   const nv = level.navi;
   const offline = LEVELS[run.idx].fogOfWar && !run.flags.has("power");
-  if (!naviTarget || !settings.navi || offline) { nv.count = 0; if (level.chev) level.chev.count = 0; return; }
+  if (!naviTarget || !settings.navi || offline) { nv.count = 0; if (level.chev) level.chev.count = 0; if (level.chevOut) level.chevOut.count = 0; return; }
   const path = bfs(Math.floor(player.x), Math.floor(player.y), Math.floor(naviTarget[0]), Math.floor(naviTarget[1]), true, playerPass);
-  if (!path) { nv.count = 0; if (level.chev) level.chev.count = 0; return; }
+  if (!path) { nv.count = 0; if (level.chev) level.chev.count = 0; if (level.chevOut) level.chevOut.count = 0; return; }
   // subtle floor arrows every ~1.8 m along the path (no more thick painted line)
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const pts = [[player.x, player.y]].concat(path.slice(1).map(([x, y]) => [x + .5, y + .5]));
@@ -144,10 +144,10 @@ function updateNavi(dt) {
   for (let i = 0; i < pts.length - 1 && c < 14; i++) {
     const [ax, ay] = pts[i], [bx, by] = pts[i + 1], len = Math.hypot(bx - ax, by - ay); if (len < .01) continue;
     const yaw = Math.atan2(bx - ax, by - ay); q.setFromAxisAngle(up, yaw + Math.PI);
-    while (next <= walked + len && c < 14) { const k = (next - walked) / len; pos.set((ax + (bx - ax) * k) * S, .02, (ay + (by - ay) * k) * S); m.compose(pos, q, sc); ch.setMatrixAt(c++, m); next += .85; }
+    while (next <= walked + len && c < 14) { const k = (next - walked) / len; pos.set((ax + (bx - ax) * k) * S, .02, (ay + (by - ay) * k) * S); m.compose(pos, q, sc); if (level.chevOut) level.chevOut.setMatrixAt(c, m); ch.setMatrixAt(c++, m); next += .85; }
     walked += len;
   }
-  nv.count = 0; nv.instanceMatrix.needsUpdate = true; if (ch) { ch.count = c; ch.instanceMatrix.needsUpdate = true; }
+  nv.count = 0; nv.instanceMatrix.needsUpdate = true; if (ch) { ch.count = c; ch.instanceMatrix.needsUpdate = true; } if (level.chevOut) { level.chevOut.count = c; level.chevOut.instanceMatrix.needsUpdate = true; }
 }
 
 // ---------- HUD ----------

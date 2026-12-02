@@ -1,6 +1,6 @@
 /* Hospital Escape 3D · game data (levels, people, items, dialogue content). Shared globals, loaded before world/level/game. */
 /* the version. When it changes, change it in three places: here, <meta name="hx-build"> in index.html, and CACHE in sw.js */
-const HX_BUILD = "60";
+const HX_BUILD = "61";
 /* the home-screen app sometimes starts with an old page from a cache while the scripts are new (or the other way round):
    then buttons are missing and the game hangs at the start. Clear every cache and load fresh, at most twice per tab. */
 function hxHeal(why) {
@@ -372,7 +372,7 @@ const ROUTES = {
       ["17:00", "17:00. Dein Dienst ist offiziell vorbei. Ab jetzt läuft die Uhr: Um 22:00 wartet das pinke Cabrio im Parkhaus. Vorher brauchst du: Approbation (Spind), ein Vorher-Foto (Orthopädie) und den Probetag bei Dr. Glatt (Dermatologie).", 2]],
     goals: [
       { lvl: 0, id: "approbation", title: "Approbation", text: "Approbationsurkunde aus deinem Spind", at: "prop:L", brief: "Ohne Approbation keine Praxis. Sie liegt im Spind, unter 14 Kugelschreibern und einer Banane." },
-      { lvl: 1, id: "bizepsfoto", title: "Vorher-Foto", text: "Das Poster „Bizeps des Monats“ fotografieren", at: "prop:photo", kind: "photo", spot: [3, 6], obj: "poster", brief: "Dr. Glatt braucht Vorher-Nachher-Bilder für Instagram. Vorher: Bizeps. Nachher: auch Bizeps, aber mit Glow." },
+      { lvl: 1, id: "bizepsfoto", title: "Vorher-Foto", text: "Den „Bizeps des Monats“ fotografieren (Werbung für Dr. Glatt)", at: "prop:photo", kind: "photo", spot: [3, 6], obj: "poster", brief: "Dr. Glatt hat eine Marktlücke entdeckt: Botox gegen „Flex-Falten“ am Bizeps. Ihre ersten Kunden sollen die Orthopäden werden. Für die Werbung braucht sie ein Vorher-Foto, und zwar vom berühmtesten Bizeps des Hauses: dem „Bizeps des Monats“. Er hängt in der Orthopädie. Als Poster. Und als Gipsabdruck in einer Vitrine. Mit Spotlight. Natürlich." },
       { lvl: 4, id: "probe", title: "Probetag", text: "Probetag bei Dr. Glatt bestehen", at: "friend:e", brief: "Dr. Glatt will sehen, ob du „Dermatologie kannst“. Kleiner Test. Es geht vor allem um Gurken." }],
     boss: { type: "N", name: "Fr. Keimfrei", role: "Hygienefachkraft · lächelt nie (Keime) · vor dem Cabrio", av: "🧼", color: "#1f7a8c", weapon: "Desinfektionsspender", coat: "#e8f4f4",
       line: "„Stopp. Händedesinfektion. 30 Sekunden. Ich zähle mit. Und Ihr Kittel war seit 2019 nicht in der Wäsche. Das sehe ich unter UV-Licht.“",
