@@ -221,6 +221,10 @@ function buildLevel(idx) {
 
   // corridor walls
   let special = 0;
+  /* fire extinguishers: a few per floor and far apart, not one at every corner */
+  const fires = [], fireOk = (x, y, max) => { if (fires.length >= max || fires.some(([fx, fy]) => Math.abs(fx - x) + Math.abs(fy - y) < 12)) return false; fires.push([x, y]); return true; };
+  /* plants in the corridors: now and then, not in every niche */
+  let plants = 0;
   for (const [x, y, dx, dy] of faces) {
     if (lv.zone[y * GW + x] !== 1) continue;
     if (solidMove(grid[y][x]) && grid[y][x] !== "U") continue;
@@ -237,7 +241,7 @@ function buildLevel(idx) {
       else if (v < .3) planeM(graffitiTex(pick(GRAFFITI)), 2.2, .55, 1.2 + r() * .8, .01, true);
       else if (v < .4) planeM(crackTex(), 1.4, 1.4, .8 + r() * 1.5, .01, true);
       else if (v < .46) place(boxStack(2), 0, 0, (r() - .5));
-      else if (v < .5) place(fireHose(), 1.3, 0);
+      else if (v < .5 && fireOk(x, y, 2)) place(fireStation(), 0);
       continue;
     }
     if (theme === "park") {
@@ -252,7 +256,7 @@ function buildLevel(idx) {
     if (v < .07 && theme !== "radio") place(funnyArt(Math.floor(r() * 99)), 1.65);
     else if (v < .1) { const p = theme === "derma" ? { bg: "#e26fa0", t: "SELF CARE", b: ["Creme ist", "Medizin.", "— Dr. Glatt"], i: "🧖" } : theme === "radio" && r() < .5 ? POSTERS[6] : pick(POSTERS); place(framed(posterTex(p), .72, 1.0, 0x2a2a2a), 1.65); }
     else if (v < .17 && theme !== "radio" && theme !== "derma") place(chairRow(3, theme === "er" ? 0xc0322a : 0x2b7bb9), 0, 0, (r() - .5) * .6);
-    else if (v < .2) { const ext = mesh(GEO.cyl, lambert(0xd42b2b), .11, .55, .11); place(ext, .45, .18); place(mesh(GEO.box, lambert(0x222222), .2, .05, .05), .76, .18); }
+    else if (v < .2 && fireOk(x, y, 3)) place(fireStation(), 0);
     else if (v < .24) { place(sanitizer(), 1.25); planeM(textTex(["20 ct"], "#f2c300", "#222", 128, 64, 34), .16, .08, 1.45, .01); }
     else if (v < .27) planeM(ductTex(), 1.1, .14, .9 + r() * 1.4, .01);
     else if (v < .3) {
@@ -262,14 +266,13 @@ function buildLevel(idx) {
       place(c, 2.35, .03); lv.clocks.push({ h: hp, m: mp });
     }
     else if (v < .33) place(aedBox(), 1.4);
-    else if (v < .36 && theme !== "derma") place(fireHose(), 1.3);
     else if (v < .4) place(noticeBoard(pick([["HÄNDE", "DESINFIZIEREN", "30 Sekunden!"], ["BESUCHSZEIT", "15–18 Uhr", "(theoretisch)"], ["BITTE", "NICHT KLINGELN", "wir kommen eh nicht"], ["QUALITÄTS-", "OFFENSIVE 2026", "(abgesagt)"], ["RAUCHEN", "VERBOTEN", "(auch Burnout)"]])), 1.55);
     else if (v < .43 && theme !== "radio") place(wheelchair(), 0, .45, (r() - .5) * .8).rotation.y += (r() - .5) * .8;
     else if (v < .45 && special < 2 && theme !== "derma") { special++; planeM(textTex(["AUFZUG B", "defekt seit 2019", "Treppe ist gesund!"], "#7b8a85", "#fff", 256, 320, 40), 1.6, 2.2, 1.1); }
     else if (v < .49 && theme !== "derma") planeM(crackTex(), 1.2, 1.2, 1 + r(), .01, true);
     else if (v < .52 && theme === "radio") { const lb = new THREE.Mesh(GEO.plane, new THREE.MeshBasicMaterial({ map: xrayTex() })); lv.perMat.push(lb.material); lb.scale.set(.7, .88, 1); place(lb, 1.6); }
-    else if (v < .56 && theme === "derma") place(livePlant(true), 0, .35);
-    else if (v < .58 && theme !== "radio") place(livePlant(), 0, .3);
+    else if (v < .56 && theme === "derma" && plants < 4 && r() < .6) { plants++; place(livePlant(true), 0, .35); }
+    else if (v < .58 && theme !== "radio" && theme !== "derma" && plants < 2 && r() < .55) { plants++; place(livePlant(), 0, .3); }
   }
   // one fire alarm per floor: a trick with consequences
   if (!L.safe && !L.final) {
@@ -491,7 +494,7 @@ function buildLevel(idx) {
     if ((lv.start && x === lv.start[0] && y === lv.start[1]) || (lv.exit && x === lv.exit[0] && y === lv.exit[1])) continue;
     const wx = (x + .5) * S + dx * 1.05, wz = (y + .5) * S + dy * 1.05, kind = r();
     if (theme === "cellar") { const b = boxMesh(.6, .5, .6, 0x8a6f52); b.position.set(wx, .25, wz); b.rotation.y = r() * 3; group.add(b); }
-    else if (theme === "derma") { const pl = livePlant(true); pl.position.set(wx, 0, wz); group.add(pl); }
+    else if (theme === "derma") { if (r() < .4) { const pl = livePlant(true); pl.position.set(wx, 0, wz); group.add(pl); } }
     else if (kind < .4) { group.add(at(mesh(GEO.pole, lambert(0xb9c1bc), 1), wx, .95, wz)); group.add(at(boxMesh(.18, .28, .06, 0xd8eef8), wx + .1, 1.75, wz)); group.add(at(mesh(GEO.ball, lambert(0x444444), .1, .03, .1), wx, .03, wz)); }
     else if (kind < .7) { const ws = wetSign(); ws.position.set(wx, 0, wz); ws.rotation.y = r() * 3; group.add(ws); if (Q.detail) { const pd = puddle(1.1 + r() * .6); pd.position.x = wx + .35; pd.position.z = wz + .3; group.add(pd); dyn(pd); } }
     else { const ch2 = wheelchair(); ch2.position.set(wx, 0, wz); ch2.rotation.y = r() * 6.28; group.add(ch2); } // the same proper wheelchair everywhere

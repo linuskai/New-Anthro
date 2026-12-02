@@ -363,7 +363,7 @@ function ultrasoundCart() {
 }
 function aedBox() { const g = grp(at(boxMesh(.4, .4, .14, 0xf2f2f2), 0, 0, .07)); const p = plate(aedTex(), .34, .34); p.position.z = .145; g.add(p); return g; }
 function sanitizer() { return grp(at(boxMesh(.14, .26, .1, 0xf4f4f4), 0, 0, .05), at(boxMesh(.08, .05, .06, 0x3f8fb3), 0, -.17, .07)); }
-// fire hose cabinet (with a hose reel behind a scratched window) and an extinguisher hanging next to it
+// the fire extinguisher: red bottle, valve with lever and gauge, hose, label
 function fireExtinguisher() {
   const g = new THREE.Group(), red = phong(0xc8231a, 85), black = lambert(0x151515), steel = phong(0xb8bec4, 90);
   g.add(at(boxMesh(.16, .05, .05, 0x2a2a2a), 0, .66, .025));
@@ -376,13 +376,24 @@ function fireExtinguisher() {
   const lab = plate(flatTex(["FEUERLÖSCHER", "ABC · 6 kg", "geprüft: 2019"], "#f4f4ef", "#c0322a", 128, 160, 18), .12, .16); lab.position.set(0, .3, .197); g.add(lab);
   return g;
 }
-function fireHose() {
-  const g = grp(at(boxMesh(.7, .8, .18, 0xc0322a), 0, 0, .09));
-  g.add(at(boxMesh(.62, .5, .01, 0x9fb4bc), 0, -.07, .185)); const glass = g.children[g.children.length - 1]; glass.material = new THREE.MeshStandardMaterial({ color: 0xb8d0d8, transparent: true, opacity: .35, roughness: .2 });
-  const reel = new THREE.Mesh(GEO.torus, lambert(0xd8c08a)); reel.scale.set(.17, .17, .2); reel.position.set(0, -.07, .1); g.add(reel); g.add(at(mesh(GEO.cyl, lambert(0x8a8a8a), .05, .04, .05).rotateX(Math.PI / 2), 0, -.07, .12));
-  const p = plate(flatTex(["LÖSCHSCHLAUCH", "Prüfung: 2011"], "#c0322a", "#fff", 256, 110, 28), .6, .2); p.position.set(0, .28, .186); g.add(p);
-  const ex = fireExtinguisher(); ex.position.set(.6, -1.05, 0); g.add(ex);
-  return g;
+// the sign above it: the red square with the white extinguisher, and the word underneath
+const fireSignTex = () => canvasTex(128, 176, (g, w, h) => {
+  g.fillStyle = "#f4f4ef"; g.fillRect(0, 0, w, h);
+  g.fillStyle = "#c8231a"; g.fillRect(4, 4, w - 8, 120); g.strokeStyle = "#fff"; g.lineWidth = 3; g.strokeRect(9, 9, w - 18, 110);
+  g.fillStyle = "#fff"; // the pictogram: bottle, valve, hose with nozzle, and a flame
+  g.beginPath(); g.moveTo(44, 104); g.lineTo(44, 54); g.quadraticCurveTo(44, 40, 58, 40); g.quadraticCurveTo(72, 40, 72, 54); g.lineTo(72, 104); g.closePath(); g.fill();
+  g.fillRect(53, 28, 10, 12); g.fillRect(48, 24, 26, 6); g.lineWidth = 5; g.strokeStyle = "#fff"; g.beginPath(); g.moveTo(66, 30); g.quadraticCurveTo(92, 30, 88, 62); g.stroke();
+  g.beginPath(); g.moveTo(84, 60); g.lineTo(93, 60); g.lineTo(96, 74); g.lineTo(81, 74); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(98, 108); g.quadraticCurveTo(84, 98, 94, 84); g.quadraticCurveTo(96, 92, 100, 92); g.quadraticCurveTo(100, 82, 106, 76); g.quadraticCurveTo(116, 94, 108, 108); g.closePath(); g.fill();
+  g.fillStyle = "#c8231a"; g.font = `800 17px ${SF}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("Feuerlöscher", w / 2, 142, w - 10);
+  g.fillStyle = "#555"; g.font = `600 11px ${SF}`; g.fillText("Brandklasse A B C", w / 2, 162, w - 10);
+}, "firesign");
+/* a fire point, always the same: the detailed extinguisher on its bracket below the handrail, the sign above it */
+function fireStation() {
+  const g = new THREE.Group();
+  const ex = fireExtinguisher(); ex.position.y = .2; g.add(ex);
+  const s = plate(fireSignTex(), .26, .36); s.position.set(0, 1.55, .012); g.add(s);
+  g.userData.kind = "firepoint"; return g;
 }
 function noticeBoard(lines, bg = "#fff", fg = "#1d2622") { return framed(flatTex(lines, bg, fg, 256, 180, 22), .6, .42, 0x6a6f6a); }
 function boxStack(n = 3) { const g = new THREE.Group(); for (let i = 0; i < n; i++) { const b = boxMesh(.5 + Math.random() * .2, .35, .4, pick([0xa8885a, 0x9a7a4a, 0xb89868])); b.position.set((Math.random() - .5) * .3, .18 + i * .35, .25); b.rotation.y = (Math.random() - .5) * .4; g.add(b); } return g; }

@@ -259,41 +259,84 @@ function tvModel() {
   const glow = sprite(glowTex("rgba(170,190,255,1)"), 2.4, 1.7); glow.material = glow.material.clone(); glow.material.blending = THREE.AdditiveBlending; glow.material.depthWrite = false; glow.material.opacity = .25; glow.position.z = .15; g.add(glow);
   return { g, cv, ctx: cv.getContext("2d"), tex, glow };
 }
-/* the burning eye: a wreath of flames licking outwards, an almond of fire, veins, and a black slit that follows you */
+/* the burning eye. A sequence, not a loop: the fire flares up, the lids open a crack, hesitate, then tear wide open.
+   The pupil, still wide, searches the corridor in quick jumps, finds you, and snaps shut to a slit. It blinks once,
+   narrows while it stares, and at the end it closes and the fire collapses into sparks. Heat shimmers above it. */
+const eyeEase = t => t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3);
+const EYE_LOCK = 1.55; // seconds after the start: here it has found you (the voice comes now)
+function eyeOpenAt(age, left) {
+  let o = age < .3 ? 0 : age < .6 ? .24 * eyeEase((age - .3) / .3) : age < .9 ? .24 + Math.sin(age * 55) * .03 : age < 1.3 ? .24 + .86 * eyeEase((age - .9) / .4) : 1.1 - .1 * Math.min(1, (age - 1.3) / .35);
+  const b = age - 3.5; if (b > 0 && b < .3) o *= b < .08 ? 1 - b / .08 * .96 : .04 + .96 * eyeEase((b - .08) / .22); // one real blink: down fast, up slower
+  if (age > 4.1) o *= 1 - .32 * Math.min(1, (age - 4.1) / 1.2); // it narrows while it stares at you
+  return Math.max(0, o * eyeEase(left / .6));
+}
 function drawEye(g, w, h, time, look, age = 1, left = 9, tv = {}) {
   const cx = w / 2, cy = h * .44, rx = 64, ry = 30;
-  // it opens slowly, blinks once, and closes when it is done with you
-  const open = Math.min(1, age / .7) * Math.min(1, left / .5) * (Math.abs(age - 2.6) < .09 ? .08 : 1), pulse = 1 + Math.sin(time * 2.2) * .06;
+  if (tv.eAge === undefined || age < tv.eAge) { tv.embers = []; tv.licks = []; tv.px = undefined; tv.sacTo = 0; tv.sacNext = 0; } // a new appearance
+  tv.eAge = age;
+  const open = eyeOpenAt(age, left), fire = eyeEase(age / .45) * (.25 + .75 * eyeEase(left / .8)), lock = eyeEase((age - EYE_LOCK) / .22);
+  const hb = time % 1.05, beat = Math.exp(-((hb / .07) ** 2)) + .6 * Math.exp(-(((hb - .24) / .07) ** 2)), pulse = 1 + .07 * beat; // it has a heartbeat
   g.fillStyle = "#0a0302"; g.fillRect(0, 0, w, h);
-  const halo = g.createRadialGradient(cx, cy, 10, cx, cy, 120 * pulse); halo.addColorStop(0, `rgba(255,120,20,${.35 + .25 * open})`); halo.addColorStop(.5, "rgba(160,30,0,.25)"); halo.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = halo; g.fillRect(0, 0, w, h);
-  // flames: two layers of tongues, turbulent, licking upwards; embers drifting up
+  const halo = g.createRadialGradient(cx, cy, 8, cx, cy, 125 * pulse * (.5 + .5 * fire)); halo.addColorStop(0, `rgba(255,130,30,${(.3 + .3 * Math.min(1, open)) * fire})`); halo.addColorStop(.5, `rgba(160,30,0,${.28 * fire})`); halo.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = halo; g.fillRect(0, 0, w, h);
+  // the fire: tongues that grow out of the almond and bend upwards, two layers; flares that break off and rise; embers
   g.save(); g.globalCompositeOperation = "lighter";
-  for (const [n, sc, sp, al] of [[40, 1.25, 4, .45], [52, 1, 7, .7]]) for (let i = 0; i < n; i++) {
+  const fry = ry * (.4 + .6 * Math.min(1, open));
+  for (const [n, sc, sp, al] of [[38, 1.3, 4, .42], [50, 1, 7.5, .72]]) for (let i = 0; i < n; i++) {
     const a = i / n * Math.PI * 2 + Math.sin(time * .6 + i * 1.7) * .08, ex = Math.cos(a), ey = Math.sin(a);
-    const turb = Math.sin(time * (sp + (i % 5)) + i * 2.3) * .5 + Math.sin(time * (sp * 1.7) + i * 5.1) * .3 + .8;
-    const len = (14 + 20 * turb) * sc * (.55 + .45 * open) + (ey < 0 ? 16 * sc : 0);
-    const bx = cx + ex * rx * .9, by = cy + ey * ry * .9, sway = Math.sin(time * 5 + i) * 5 * sc, tx = bx + ex * len + sway, ty = by + ey * len * .7 - len * .45;
-    const gr = g.createLinearGradient(bx, by, tx, ty); gr.addColorStop(0, `rgba(255,235,150,${al})`); gr.addColorStop(.45, `rgba(255,120,20,${al * .7})`); gr.addColorStop(1, "rgba(120,10,0,0)");
-    g.fillStyle = gr; g.beginPath(); const nx = -ey * 6 * sc, ny = ex * 6 * sc; g.moveTo(bx + nx, by + ny); g.quadraticCurveTo((bx + tx) / 2 + nx * 1.6 + sway, (by + ty) / 2 + ny * 1.6, tx, ty); g.quadraticCurveTo((bx + tx) / 2 - nx * 1.6 + sway, (by + ty) / 2 - ny * 1.6, bx - nx, by - ny); g.fill();
+    const turb = Math.sin(time * (sp + (i % 5)) + i * 2.3) * .5 + Math.sin(time * sp * 1.7 + i * 5.1) * .3 + Math.sin(time * 13 + i * 7.7) * .12 + .8;
+    const len = ((14 + 20 * turb) * sc + (ey < 0 ? -ey * 22 * sc : 0)) * fire;
+    if (len < 2) continue;
+    let dx = ex * .7, dy = ey * .7 - .6; const dl = Math.hypot(dx, dy); dx /= dl; dy /= dl; // fire burns upwards
+    const bx = cx + ex * rx * .9, by = cy + ey * fry * .9, sway = Math.sin(time * 5 + i) * 5 * sc + Math.sin(time * 11 + i * 3) * 2, tx = bx + dx * len + sway, ty = by + dy * len;
+    const gr = g.createLinearGradient(bx, by, tx, ty); gr.addColorStop(0, `rgba(255,240,170,${al})`); gr.addColorStop(.4, `rgba(255,125,20,${al * .75})`); gr.addColorStop(1, "rgba(120,10,0,0)");
+    g.fillStyle = gr; g.beginPath(); const nx = -dy * 6 * sc, ny = dx * 6 * sc; g.moveTo(bx + nx, by + ny); g.quadraticCurveTo((bx + tx) / 2 + nx * 1.5 + sway, (by + ty) / 2 + ny * 1.5, tx, ty); g.quadraticCurveTo((bx + tx) / 2 - nx * 1.5 + sway, (by + ty) / 2 - ny * 1.5, bx - nx, by - ny); g.fill();
   }
-  tv.embers = tv.embers || []; if (tv.embers.length < 24 && Math.random() < .6) tv.embers.push({ x: cx + (Math.random() - .5) * rx * 1.6, y: cy - ry * .5, v: 12 + Math.random() * 20, t: 0 });
-  for (const e of tv.embers) { e.t += .08; e.y -= e.v * .08; e.x += Math.sin(e.t * 4 + e.v) * .8; g.fillStyle = `rgba(255,${150 + (e.v * 3 | 0)},60,${Math.max(0, 1 - e.t / 1.6)})`; g.fillRect(e.x, e.y, 2, 2); }
+  if (fire > .5 && tv.licks.length < 7 && Math.random() < .35) tv.licks.push({ x: cx + (Math.random() - .5) * rx * 1.3, y: cy - fry - 18 - Math.random() * 14, r: 6 + Math.random() * 6, t: 0, v: 26 + Math.random() * 22 });
+  for (const l of tv.licks) { l.t += .05; l.y -= l.v * .05; l.x += Math.sin(l.t * 9 + l.v) * .9; const k = 1 - l.t / .9, rr = l.r * k; if (rr <= .5) continue; const lg = g.createRadialGradient(l.x, l.y, 0, l.x, l.y, rr); lg.addColorStop(0, `rgba(255,200,90,${.55 * k})`); lg.addColorStop(1, "rgba(200,40,0,0)"); g.fillStyle = lg; g.beginPath(); g.ellipse(l.x, l.y, rr * .7, rr * 1.3, 0, 0, 7); g.fill(); }
+  tv.licks = tv.licks.filter(l => l.t < .9);
+  const burst = left < .6 ? 3 : 1; // when it closes, the fire falls apart into sparks
+  if (tv.embers.length < 26 * burst && Math.random() < .6 * burst) tv.embers.push({ x: cx + (Math.random() - .5) * rx * 1.6, y: cy - ry * .4 * Math.random(), v: 12 + Math.random() * 22 * burst, t: 0 });
+  for (const e of tv.embers) { e.t += .06; e.y -= e.v * .06; e.x += Math.sin(e.t * 4 + e.v) * .8; g.fillStyle = `rgba(255,${150 + (e.v * 3 | 0)},60,${Math.max(0, 1 - e.t / 1.6)})`; g.fillRect(e.x, e.y, 2, 2); }
   tv.embers = tv.embers.filter(e => e.t < 1.6 && e.y > -4);
   g.restore();
-  // the eye itself, opening between its lids
-  const ory = ry * open;
-  if (ory > .5) {
-    g.save(); g.beginPath(); g.moveTo(cx - rx, cy); g.quadraticCurveTo(cx, cy - ory * 2, cx + rx, cy); g.quadraticCurveTo(cx, cy + ory * 2, cx - rx, cy); g.closePath(); g.clip();
-    const ir = g.createRadialGradient(cx, cy, 3, cx, cy, rx * pulse); ir.addColorStop(0, "#fff6b0"); ir.addColorStop(.25, "#ffb02a"); ir.addColorStop(.6, "#e0400a"); ir.addColorStop(1, "#400800"); g.fillStyle = ir; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 28; i++) { const a = i / 28 * 6.28 + time * .3; g.strokeStyle = `rgba(90,10,0,${.25 + .25 * Math.sin(time * 3 + i)})`; g.lineWidth = 1.4; g.beginPath(); g.moveTo(cx + Math.cos(a) * 10, cy + Math.sin(a) * 6); g.quadraticCurveTo(cx + Math.cos(a + .35) * 30, cy + Math.sin(a + .35) * 16, cx + Math.cos(a) * rx, cy + Math.sin(a) * ry); g.stroke(); }
-    // the slit follows you, narrows when it fixes on you, widens when you move
-    const target = Math.max(-1, Math.min(1, look)); tv.px = (tv.px ?? target) + (target - (tv.px ?? target)) * .25; const moving = Math.abs(target - tv.px);
-    const px = cx + tv.px * 26, pw = 3.5 + moving * 14 + Math.sin(time * 2.4) * 1;
-    g.shadowColor = "#ff8a20"; g.shadowBlur = 12; g.fillStyle = "#000"; g.beginPath(); g.ellipse(px, cy, pw, ry * .95, 0, 0, 7); g.fill();
+  // the eye between its lids: the upper lid moves more than the lower one
+  const ou = ry * 2 * open, od = ry * 1.6 * open;
+  const almond = () => { g.beginPath(); g.moveTo(cx - rx, cy); g.quadraticCurveTo(cx, cy - ou, cx + rx, cy); g.quadraticCurveTo(cx, cy + od, cx - rx, cy); g.closePath(); };
+  if (open > .02) {
+    g.save(); almond(); g.clip();
+    const ir = g.createRadialGradient(cx, cy, 3, cx, cy, rx * pulse); ir.addColorStop(0, "#fff8c0"); ir.addColorStop(.22, "#ffb42a"); ir.addColorStop(.62, "#e0420a"); ir.addColorStop(1, "#3a0600"); g.fillStyle = ir; g.fillRect(0, 0, w, h);
+    // fibres of the iris, writhing; bright drops of fire flow along them into the pupil
+    for (let i = 0; i < 44; i++) {
+      const a = i / 44 * 6.283 + time * .25 + Math.sin(time * .9 + i) * .04, wig = Math.sin(time * 2.3 + i * 1.9) * .3, ca = Math.cos(a), sa = Math.sin(a);
+      g.strokeStyle = i % 4 ? `rgba(95,12,0,${.25 + .2 * Math.sin(time * 3 + i)})` : `rgba(255,220,130,${.18 + .12 * beat})`; g.lineWidth = i % 4 ? 1.3 : 1;
+      g.beginPath(); g.moveTo(cx + ca * 9, cy + sa * 5); g.quadraticCurveTo(cx + Math.cos(a + wig) * 32, cy + Math.sin(a + wig) * 17, cx + ca * rx, cy + sa * ry); g.stroke();
+      const f = 1 - ((time * .8 + i * .37) % 1), fx = cx + Math.cos(a + wig * f * 1.4) * (9 + f * (rx - 9)), fy = cy + Math.sin(a + wig * f * 1.4) * (5 + f * (ry - 5));
+      g.fillStyle = `rgba(255,236,160,${(1 - f) * f * 2.4})`; g.fillRect(fx - 1, fy - 1, 2.2, 2.2);
+    }
+    g.strokeStyle = "rgba(70,6,0,.55)"; g.lineWidth = 7; g.beginPath(); g.ellipse(cx, cy, rx - 2, ry - 1, 0, 0, 7); g.stroke(); // the dark outer ring
+    // the pupil: wide while it searches (quick jumps), then it finds you and snaps to a slit that follows you, trembling
+    if (age < EYE_LOCK) { if (time > tv.sacNext) { tv.sacTo = (Math.random() * 2 - 1) * .95; tv.sacNext = time + .16 + Math.random() * .28; } }
+    const target = age < EYE_LOCK ? tv.sacTo : Math.max(-1, Math.min(1, look)), prev = tv.px ?? target;
+    tv.px = prev + (target - prev) * (age < EYE_LOCK ? .6 : .28); const moving = Math.abs(target - tv.px);
+    const px = cx + tv.px * 26 + (Math.random() - .5) * .8, ph = ry * 1.02, pw = 2.4 + (1 - lock) * 10 + moving * 9 + Math.sin(time * 2.4) * .6;
+    const lens = s => { g.beginPath(); g.moveTo(px, cy - ph * s); g.quadraticCurveTo(px + pw * 2 * s, cy, px, cy + ph * s); g.quadraticCurveTo(px - pw * 2 * s, cy, px, cy - ph * s); };
+    g.fillStyle = `rgba(255,245,190,${.55 + .35 * lock})`; g.shadowColor = "#ffb040"; g.shadowBlur = 10 + 10 * lock * beat; lens(1.22); g.fill(); g.shadowBlur = 0; // the hot rim around the slit
+    g.fillStyle = "#000"; lens(1); g.fill();
+    if (age > EYE_LOCK && age < EYE_LOCK + .25) { g.fillStyle = `rgba(255,250,220,${.5 * (1 - (age - EYE_LOCK) / .25)})`; g.fillRect(0, 0, w, h); } // the moment it finds you
+    g.fillStyle = "rgba(255,252,230,.32)"; g.beginPath(); g.ellipse(cx - rx * .36, cy - ou * .22, 9, 3.4, -.18, 0, 7); g.fill(); // a wet glint: it is real
     g.restore();
-    g.strokeStyle = "rgba(255,190,80,.9)"; g.lineWidth = 2; g.shadowColor = "#ff5a10"; g.shadowBlur = 14; g.beginPath(); g.moveTo(cx - rx, cy); g.quadraticCurveTo(cx, cy - ory * 2, cx + rx, cy); g.quadraticCurveTo(cx, cy + ory * 2, cx - rx, cy); g.stroke(); g.shadowBlur = 0;
-  }
-  g.fillStyle = `rgba(255,122,58,${Math.min(1, age / 1.2)})`; g.font = "900 17px sans-serif"; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillText("DIE PATIENTEN SEHEN DICH", w / 2, h - 12, w * .9);
+    // heavy, charred lids with a glowing edge
+    g.strokeStyle = "rgba(25,4,0,.92)"; g.lineWidth = 6; almond(); g.stroke();
+    g.strokeStyle = `rgba(255,${180 + 40 * beat | 0},80,.9)`; g.lineWidth = 1.8; g.shadowColor = "#ff5a10"; g.shadowBlur = 14; almond(); g.stroke(); g.shadowBlur = 0;
+  } else if (fire > .2) { g.strokeStyle = `rgba(255,170,60,${.7 * fire})`; g.lineWidth = 2; g.shadowColor = "#ff5a10"; g.shadowBlur = 12; g.beginPath(); g.moveTo(cx - rx, cy); g.lineTo(cx + rx, cy); g.stroke(); g.shadowBlur = 0; } // still shut: a glowing seam
+  // heat shimmer above the fire, and now and then the picture tears
+  if (!tv.tmp) { tv.tmp = document.createElement("canvas"); tv.tmp.width = w; tv.tmp.height = h; tv.tmpG = tv.tmp.getContext("2d"); }
+  tv.tmpG.clearRect(0, 0, w, h); tv.tmpG.drawImage(g.canvas, 0, 0);
+  for (let y = 0; y < cy - 6; y += 4) { const off = Math.sin(y * .23 + time * 11) * 1.8 * (1 - y / cy) * fire; if (Math.abs(off) > .3) g.drawImage(tv.tmp, 0, y, w, 4, off, y, w, 4); }
+  if (Math.random() < .05) { const y = (Math.random() * (h - 30)) | 0, hh = 4 + ((Math.random() * 10) | 0); g.drawImage(tv.tmp, 0, y, w, hh, (Math.random() - .5) * 18, y, w, hh); }
+  // and then the line, letter by letter, once it has found you
+  const txt = "DIE PATIENTEN SEHEN DICH", nShow = Math.max(0, Math.min(txt.length, Math.floor((age - EYE_LOCK) * 16)));
+  if (nShow > 0 && Math.random() > .06) { g.fillStyle = `rgba(255,${110 + 30 * beat | 0},58,${eyeEase(left / .5)})`; g.font = "900 16px sans-serif"; g.textAlign = "left"; g.textBaseline = "alphabetic"; const fw = g.measureText(txt).width; g.fillText(txt.slice(0, nShow), w / 2 - fw / 2 + (Math.random() < .1 ? (Math.random() - .5) * 6 : 0), h - 12); }
 }
 /* a deep voice says it: a recorded line (audio/eye_voice.mp3), played through the game's own audio so it also works in silent mode.
    If the file cannot be loaded, the phone's speech output tries instead. Not too often. */
@@ -353,7 +396,9 @@ function tvTick(dt, time) {
   if (!level.tvs) placeTVs();
   for (const tv of level.tvs) {
     const p = tv.g.getWorldPosition(_v3.clone()), d = Math.hypot(tv.x - player.x, tv.y - player.y), vis = d < 15 && inView(p.x, p.y, p.z, tv.x, tv.y);
-    tv.glow.material.opacity = tv.off > 0 ? 0 : .18 + Math.random() * .12 + (tv.show > 0 ? .15 : 0);
+    const eyeOn = tv.show > 0 && tv.line === "ICH SEHE DICH"; // the eye lights the corridor orange, in the rhythm of its heartbeat
+    tv.glow.material.opacity = tv.off > 0 ? 0 : eyeOn ? .3 + .35 * Math.min(1, eyeOpenAt(tv.showLen - tv.show, tv.show)) + .12 * Math.exp(-(((time % 1.05) / .07) ** 2)) : .18 + Math.random() * .12 + (tv.show > 0 ? .15 : 0);
+    if (eyeOn !== tv.glowEye) { tv.glowEye = eyeOn; tv.glow.material.color.set(eyeOn ? 0xff6a24 : 0xffffff); }
     if (tv.off > 0) { tv.off -= dt; if (tv.off <= 0) drawTV(tv, time); continue; }
     if (tv.show > 0) { tv.show -= dt; if (tv.show <= 0 && Math.random() < .25) { tv.off = 1.5; tv.ctx.fillStyle = "#000"; tv.ctx.fillRect(0, 0, tv.cv.width, tv.cv.height); tv.tex.needsUpdate = true; } }
     if (!vis) { if (tv.voicePending && tv.show <= 0) tv.voicePending = false; continue; }
@@ -368,7 +413,7 @@ function tvTick(dt, time) {
       noise(0, .5, 2500, .5, .025); if (tv.line === "ICH SEHE DICH") tv.show = 6 + Math.random() * 1.5; tv.showLen = tv.show; // the voice comes once the eye is open (below)
       if (d < 8 && Math.random() < .35) setMsg(pick(["Der Fernseher in der Ecke. War der eben schon an?", "Schnee auf dem Bildschirm. Und dazwischen: etwas, das dich meint.", "Niemand hat die Fernbedienung. Es gibt keine Fernbedienung."]), 3.2, true);
     }
-    if (tv.voicePending && tv.line === "ICH SEHE DICH" && tv.show > 0 && tv.showLen - tv.show > .95) { tv.voicePending = false; speakDeep("Die Patienten sehen dich."); } // first the eye opens, then it speaks
+    if (tv.voicePending && tv.line === "ICH SEHE DICH" && tv.show > 0 && tv.showLen - tv.show > EYE_LOCK) { tv.voicePending = false; speakDeep("Die Patienten sehen dich."); } // first the eye opens, then it speaks
     if ((tv.drawT -= dt) <= 0) { tv.drawT = tv.show > 0 && tv.line === "ICH SEHE DICH" ? .05 : .08; drawTV(tv, time); }
     if (d < 6 && Math.random() < dt * .25) noise(0, .25, 3000, .4, .006); // the hiss
   }
