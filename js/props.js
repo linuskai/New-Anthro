@@ -148,9 +148,39 @@ function deadPlant() {
   for (let i = 0; i < 6; i++) { const l = mesh(GEO.cyl, lambert(i % 2 ? 0x8a6a2a : 0x6a5a2a), .012, .4, .012); const a = i / 6 * Math.PI * 2; l.position.set(Math.cos(a) * .1, .5, Math.sin(a) * .1); l.rotation.set(Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1); g.add(l); }
   return g;
 }
+/* a potted plant: a glazed pot with a rim and soil, and one of three plants. Peace lily with white flowers, a flowering bush, a rubber tree.
+   Leaves are long ellipsoids on little arms that arch outwards; everything stands on the floor. */
 function livePlant(big) {
-  const g = grp(at(mesh(GEO.pot, lambert(0xe8e2d8), big ? 1.3 : 1), 0, big ? .26 : .2, 0));
-  for (let i = 0; i < (big ? 5 : 3); i++) g.add(at(mesh(GEO.leaf, lambert(i % 2 ? 0x3f8a4a : 0x5aa05a), big ? 1.1 : .8), (Math.random() - .5) * .3, (big ? .8 : .55) + i * .15, (Math.random() - .5) * .3));
+  const k = big ? 1.35 : 1, g = new THREE.Group(), R = Math.random;
+  const potC = [0xb8643c, 0xeeeae2, 0x8aa88a, 0x3a5a8a, 0xd8cfc0][(R() * 5) | 0], dark = new THREE.Color(potC).multiplyScalar(.78).getHex();
+  g.add(at(mesh(GEO.pot, lambert(potC), .8 * k, .8 * k, .8 * k), 0, .16 * k, 0));
+  g.add(at(mesh(GEO.cyl, lambert(dark), .19 * k, .035 * k, .19 * k), 0, .32 * k, 0)); // rim
+  g.add(at(mesh(GEO.cyl, lambert(0x3a2a1c), .165 * k, .02, .165 * k), 0, .335 * k, 0)); // soil
+  const top = .34 * k, greens = [0x3d7f45, 0x4f9a55, 0x2f6a3a, 0x5aa860];
+  const leaf = (len, wid, yaw, tilt, y0, col, out = .02) => { // one leaf on an arm, arching out from the middle
+    const arm = new THREE.Group(); arm.position.set(Math.sin(yaw) * out, y0, Math.cos(yaw) * out); arm.rotation.set(0, yaw, 0, "YXZ"); g.add(arm);
+    const pitch = new THREE.Group(); pitch.rotation.x = tilt; arm.add(pitch);
+    const l = mesh(GEO.ball, lambert(col), wid, .012 * k, len); l.position.z = len * .9; pitch.add(l);
+    const st = mesh(GEO.cyl, lambert(0x3f6a35), .007 * k, len * .9, .007 * k); st.rotation.x = Math.PI / 2; st.position.z = len * .4; pitch.add(st);
+  };
+  const kind = big ? (R() < .5 ? "rubber" : "lily") : ["lily", "bloom", "lily", "bloom", "rubber"][(R() * 5) | 0];
+  if (kind === "lily") { // long arching blades, two or three white flowers on thin stems
+    const n = 9 + ((R() * 4) | 0); for (let i = 0; i < n; i++) leaf((.15 + R() * .07) * k, .042 * k, i / n * 6.28 + R() * .4, -(.35 + R() * .7), top + .02, greens[i % 4]);
+    for (let i = 0; i < 2 + ((R() * 2) | 0); i++) { const a = R() * 6.28, h = (.32 + R() * .14) * k, x = Math.sin(a) * .05, z = Math.cos(a) * .05;
+      g.add(at(mesh(GEO.cyl, lambert(0x4a7a3a), .006 * k, h, .006 * k), x, top + h / 2, z));
+      const fl = mesh(GEO.ball, lambert(0xf6f4ec), .028 * k, .05 * k, .012 * k); fl.position.set(x, top + h + .02 * k, z); fl.rotation.y = a; g.add(fl);
+      g.add(at(mesh(GEO.cyl, lambert(0xe8d070), .007 * k, .035 * k, .007 * k), x + Math.sin(a) * .012, top + h + .02 * k, z + Math.cos(a) * .012)); }
+  } else if (kind === "bloom") { // a round bush with flowers on top
+    const fc = [0xe04a5a, 0xf08aa8, 0xf2c94c, 0xb070d0, 0xf4f0f0][(R() * 5) | 0];
+    for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28, r = i ? .08 * k : 0; g.add(at(mesh(GEO.ball, lambert(greens[i % 4]), .085 * k, .07 * k, .085 * k), Math.sin(a) * r, top + .08 * k + (i ? 0 : .04 * k), Math.cos(a) * r)); }
+    for (let i = 0; i < 16; i++) { const a = i * 2.4 + R() * .5, r = (.03 + R() * .14) * k, y = top + .08 * k + Math.sqrt(Math.max(0, 1 - (r / (.19 * k)) ** 2)) * .11 * k; // on the surface of the bush
+      g.add(at(mesh(GEO.ball, lambert(fc), .032 * k, .024 * k, .032 * k), Math.sin(a) * r, y + .015 * k, Math.cos(a) * r));
+      if (i % 2 === 0) g.add(at(mesh(GEO.ball, lambert(0xf2d04a), .009 * k), Math.sin(a) * r, y + .035 * k, Math.cos(a) * r)); }
+  } else { // rubber tree: a stem with broad glossy leaves, alternating, getting smaller to the top
+    const h = (.75 + R() * .25) * k; g.add(at(mesh(GEO.cyl, lambert(0x5a4630), .014 * k, h, .014 * k), 0, top + h / 2, 0));
+    const n = 10 + ((R() * 4) | 0); for (let i = 0; i < n; i++) { const y = top + .1 * k + i / n * (h - .06 * k), s = 1 - i / n * .4; leaf(.16 * k * s, .08 * k * s, i * 2.4, -(.2 + R() * .45), y, i % 2 ? 0x2a5a32 : 0x3a7040, .01); }
+    leaf(.07 * k, .04 * k, 0, -1.3, top + h, 0x4f8a50, 0); // the new leaf, rolled up at the tip
+  }
   return g;
 }
 function trashBin(full) {
