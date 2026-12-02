@@ -110,7 +110,7 @@ setTimeout(() => {
 }, 1600);
 
 // ---------- after an update: a small card "Neu in dieser Version" for players who have been here before ----------
-const NEWS = ["🎒 Items lassen sich wieder aufheben (ein Ton-Fehler hatte das blockiert).", "🕯️ Hildegard macht jetzt ihre Runde. Sie kommt nur, wenn sie dich bemerkt oder du den Pager zweimal hintereinander ablehnst. Langsamer als du. Kaffee, Noro, Verstecken und Ruheraum helfen.", "📺 Nachts flimmern alte Fernseher in der Wartehalle und in zwei Räumen. Manchmal zeigen sie etwas. Für dich.", "🩻 Mehr Röntgen-Hände, ein leerer Rollstuhl, der nie da steht, wo er stand, und wer um die Ecke lugt, zeigt nur einen halben Kopf.", "🚨 Reanimation: kleiner Countdown mit Entfernung am Bildrand.", "🔊 Einstellungen → Ton → Alle Geräusche anhören."];
+const NEWS = ["💪 Armdrücken: eine kurze Runde (höchstens 14 Sekunden), viel leichter. Timing gewinnt, wild Draufhauen nicht.", "🕯️ Hildegard: Ihre Runde führt oft an dir vorbei, sie hört dich rennen. Zweimal abgelehnt oder einen Auftrag verpasst? Dann hat sie einen Schlüssel fürs Dienstzimmer.", "🖼️ Grafik steht automatisch auf „Top“. Nur wenn dein Gerät es nicht schafft, geht es eine Stufe runter.", "🔊 Weniger Geräusche, dafür neue: Tür, Flüstern, Strom, Donner (nur am Fenster). Die Geisterstimme bleibt."];
 function showNews() {
   const seen = store.get("hospital-escape-news"); store.set("hospital-escape-news", GAME_VERSION);
   if (!seen || seen === GAME_VERSION || !store.get("hospital-escape-welcome") || mode !== "title") return;

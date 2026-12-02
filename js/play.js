@@ -335,13 +335,13 @@ function chase(e, t, dx, dy, d, dt, sp) {
   e.tyaw += dt * 2.2 * Math.sin(e.searching * 1.7);
   if (e.searching > 2.8) { e.aw = .2; e.state = "idle"; e.searching = 0; e.lastSeen = null; e.lostT = 0; emote(e, pick(["🤷", "❔", "🙄"])); setExpression(e.person, "worried"); }
 }
-function walkTo(e, gx, gy, sp, dt) {
+function walkTo(e, gx, gy, sp, dt, pass) {
   const step = sp * dt;
   const tx = e.tx + .5, ty = e.ty + .5, mx = tx - e.x, my = ty - e.y, md = Math.hypot(mx, my);
   e.moving = true; e.speed = sp;
   if (md <= step) {
     e.x = tx; e.y = ty;
-    const n = bfsNextEnemy(e.tx, e.ty, gx, gy);
+    const n = bfsNextEnemy(e.tx, e.ty, gx, gy, pass);
     if (n) { e.tx = n[0]; e.ty = n[1]; enemyDoor(e); e.tyaw = Math.atan2(n[0] - Math.floor(e.x), n[1] - Math.floor(e.y)); } else e.moving = false;
   } else { e.x += mx / md * step; e.y += my / md * step; e.tyaw = Math.atan2(mx, my); }
 }
@@ -366,7 +366,8 @@ function patrol(e, t, dt) {
 /* someone opens a closed door in their way. Loud enough to notice. */
 function enemyDoor(e) {
   if (cell(e.tx, e.ty) !== "d") return;
-  const d = doorAt(e.tx, e.ty); if (!d || d.safe) return;
+  const d = doorAt(e.tx, e.ty); if (!d || (d.safe && !(e.type === "J" && e.hard))) return;
+  if (d.safe) { sfx.creak(); setMsg("Ein Schlüssel im Schloss. Die Tür zum Dienstzimmer geht auf. Eine Kerze.", 3.5, true); }
   setDoor(d, true, true); sfx.door(); e.pause = Math.max(e.pause || 0, .5);
   if (Math.hypot(player.x - e.x, player.y - e.y) < 6) setMsg(pick(["Eine Tür geht auf…", "Klack. Jemand kommt rein.", "Die Tür! Versteck dich!"]), 2, true);
 }
@@ -691,16 +692,23 @@ function updateScares(dt) {
     }
   }
 }
+/* a thunderstorm, rarely: the sky behind a window flashes white, twice, and a second or three later the thunder rolls in.
+   Only when you are looking out of a window. Otherwise it waits for you. */
+function windowInView() {
+  for (const w of level.windows) {
+    const wx = w.position.x / S, wy = w.position.z / S, d = Math.hypot(wx - player.x, wy - player.y); if (d > 12 || d < .3) continue;
+    const k = Math.min(.45, d) / d, tx = wx + (player.x - wx) * k, ty = wy + (player.y - wy) * k; // a step into the room, in front of the glass
+    if (inView(w.position.x, 1.75, w.position.z, tx, ty)) return d;
+  }
+  return 0;
+}
 function updateStorm(dt) {
   if (!currentEnv().storm || !level.windows.length) return;
-  if (boltT > 0) { boltT -= dt; if (boltT <= 0 && !level.bolt2) { level.bolt2 = true; boltT = .08; } return; }
-  nextBolt -= dt;
-  if (nextBolt <= 0) {
-    nextBolt = 25 + Math.random() * 30; boltT = .12; level.bolt2 = false;
-    const near = level.windows.some(w => Math.hypot(w.position.x / S - player.x, w.position.z / S - player.y) < 6);
-    if (near) flash("bolt");
-    setTimeout(() => sfx.thunder(), 700 + Math.random() * 900);
-  }
+  if (boltT > 0) { boltT -= dt; if (boltT <= 0 && !level.bolt2) { level.bolt2 = true; setTimeout(() => { boltT = .09; }, 90 + Math.random() * 120); } return; }
+  if ((nextBolt -= dt) > 0) return;
+  const d = windowInView(); if (!d) { nextBolt = 1; return; } // only when you look outside
+  nextBolt = 80 + Math.random() * 90; boltT = .1; level.bolt2 = false;
+  const far = 1 + Math.random() * 2.2; setTimeout(() => sfx.thunder(far < 1.8), far * 1000); // the closer the storm, the sooner and the sharper
 }
 
 // ---------- main update ----------
@@ -729,8 +737,8 @@ function update(dt) {
   else if (run.rea && !run.rea.mandatory) { run.rea.t -= dt; if (run.rea.t <= 0) { clearRea(); run.reaFail = true; showToast("🫀", "#7b8a85", "Zu spät", "Jemand anderes war schneller. Trotzdem: schlechtes Gewissen.", pen({ nerves: 1 })); updateHud(); checkDeath(); } }
   if ((L.blackouts || run.nightBlackouts) && !run.flags.has("power")) {
     if (blackout > 0) { blackout -= dt; if (blackout <= 0) setMsg("Licht ist wieder da. Sowas wie Licht.", 2); }
-    else { run.nextBlackout -= dt; if (run.nextBlackout <= 0) { blackout = 5; run.nextBlackout = 22 + Math.random() * 12; sfx.powerDown(); setMsg("Stromausfall.", 3, true); } }
-    if (Math.random() < dt * .07) (Math.random() < .5 ? sfx.creak : sfx.slam)();
+    else { run.nextBlackout -= dt; if (run.nextBlackout <= 0) { blackout = 5; run.nextBlackout = 50 + Math.random() * 30; sfx.powerDown(); setMsg("Stromausfall.", 3, true); } }
+    if (Math.random() < dt * .022) (Math.random() < .5 ? sfx.creak : sfx.slam)();
   } else if (blackout > 0) blackout -= dt;
   const inDark = level.dark[Math.floor(player.y) * GW + Math.floor(player.x)] && !currentEnv().dark;
   zoneMsgT -= dt;
@@ -900,7 +908,7 @@ function newTask() {
       run.taskT = 36 + Math.random() * 18; run.nightDeclined = (run.nightDeclined || 0) + 1; run.declineRow = (run.declineRow || 0) + 1;
       if (run.declineRow >= 2) { // twice in a row: now somebody comes to fetch you in person
         run.declineRow = 0;
-        if (hildeHunt(40)) { showToast("🕯️", "#e2483d", "Zweimal abgelehnt", "„Arzt nicht erreichbar.“ Schwester Hildegard hat es gehört. Sie kommt dich holen. Schau sie an, dann bleibt sie stehen. Oder versteck dich.", pen({ nerves: 1 })); sfx.stinger(); updateHud(); checkDeath(); return; }
+        if (hildeHunt(40, null, true)) { showToast("🕯️", "#e2483d", "Zweimal abgelehnt", "„Arzt nicht erreichbar.“ Schwester Hildegard hat es gehört. Sie kommt dich holen. Auch ins Dienstzimmer: Sie hat einen Schlüssel. Schau sie an, dann bleibt sie stehen. Oder versteck dich im Bett oder Wäschewagen.", pen({ nerves: 1 })); sfx.stinger(); updateHud(); checkDeath(); return; }
         const h = spawnFar("N");
         if (h) { h.hunter = true; h.huntT = 50; h.label.material.map = labelTex("NACHTSCHWESTER · SUCHT DICH", "#c0322a", "#fff"); h.label.material.needsUpdate = true; }
         showToast("🙅", "#e2483d", "Zweimal abgelehnt", "„Arzt nicht erreichbar.“ Die Nachtschwester kommt dich holen. Persönlich. Sie hat einen Schlüssel für jede Tür.", pen({ nerves: 1 })); sfx.stinger(); updateHud(); checkDeath(); return;
@@ -922,8 +930,8 @@ function completeTask() {
 }
 function failTask() {
   const room = run.task.room; if (run.task.mesh) level.group.remove(run.task.mesh); run.nightFail++; run.task = null; run.taskT = 38 + Math.random() * 18;
-  // a missed page sends the night nurse looking for you
-  setTimeout(() => { if (!run || run.mode !== "night" || mode !== "play") return; const h = spawnFar("N"); if (!h) return; h.hunter = true; h.huntT = 45; h.label.material.map = labelTex("NACHTSCHWESTER · SUCHT DICH", "#c0322a", "#fff"); h.label.material.needsUpdate = true; setMsg("Die Nachtschwester sucht dich. Zi. " + room + " wartet noch.", 4, true); }, 2500);
+  // a missed page sends Hildegard (once she is around, with a key for the duty room), otherwise the night nurse
+  setTimeout(() => { if (!run || run.mode !== "night" || mode !== "play") return; if (hildeHunt(40, "Hildegard sucht dich. Zi. " + room + " wartet noch. Sie hat einen Schlüssel fürs Dienstzimmer.", true)) { sfx.stinger(); return; } const h = spawnFar("N"); if (!h) return; h.hunter = true; h.huntT = 45; h.label.material.map = labelTex("NACHTSCHWESTER · SUCHT DICH", "#c0322a", "#fff"); h.label.material.needsUpdate = true; setMsg("Die Nachtschwester sucht dich. Zi. " + room + " wartet noch.", 4, true); }, 2500);
   showToast("⏰", "#c0322a", "Zu spät · " + nightRoom(room), pick([nightRoom(room) + " hat beim Chefarzt angerufen. Privat. Um 3 Uhr.", "Die Angehörigen haben eine Google-Bewertung geschrieben. Live.", "Der Patient hat sich selbst versorgt. Mit dem Defibrillator. Er ist okay. Der Defi nicht."]), pen({ nerves: 1 }));
   updateHud(); checkDeath();
 }
@@ -1028,24 +1036,24 @@ function updateNight(dt) {
   if (run.reaCool > 0) run.reaCool -= dt;
   if (run.task) { if (run.minutes > run.task.deadline) failTask(); }
   else if (!(run.rea && !run.rea.done)) { run.taskT -= dt * 1.25; if (run.taskT <= 0) newTask(); } // nothing new while you resuscitate
-  run.horrorT -= dt; if (run.horrorT <= 0) { run.horrorT = 16 + Math.random() * 20; nightHorror(); }
+  run.horrorT -= dt; if (run.horrorT <= 0) { run.horrorT = 34 + Math.random() * 30; nightHorror(); }
   // your own heartbeat: faster the closer something is that has noticed you; sleepwalkers groan nearby
   // (the heartbeat lives in music.js now, for all modes)
-  if (Math.random() < dt * .25) { const z = level.enemies.find(e => e.type === "Q" && !e.gone && Math.hypot(e.x - player.x, e.y - player.y) < 7); if (z) { tone(90 + Math.random() * 30, 0, .9, "sawtooth", .018, 60); noise(0, .8, 300, 2, .03); } }
+  if (Math.random() < dt * .1) { const z = level.enemies.find(e => e.type === "Q" && !e.gone && Math.hypot(e.x - player.x, e.y - player.y) < 7); if (z) { tone(90 + Math.random() * 30, 0, .9, "sawtooth", .018, 60); noise(0, .8, 300, 2, .03); } }
   if (run.zT != null) { run.zT -= dt; if (run.zT <= 0) { run.zT = 28; if (level.enemies.filter(e => e.type === "Z" && !e.done).length < 4) spawnFar("Z"); } }
 }
 /* Schwester Hildegard only moves while you are not looking at her.
    Normally she just does her round through the ward. She comes for YOU only when she has noticed you
    (close by, or your lamp in her face), when you declined the pager twice in a row, or when she hears a decline.
    What helps: look at her, a safe room, hiding, the clipboard, a coffee (she smells it and forgets you), Noro (she keeps away), a lure. */
-function hildeHunt(secs, why) {
+function hildeHunt(secs, why, hard) {
   const e = level && level.hilde; if (!e || e.gone) return false;
-  const was = e.hunt > 0; e.hunt = Math.max(e.hunt || 0, secs);
+  const was = e.hunt > 0; e.hunt = Math.max(e.hunt || 0, secs); if (hard) e.hard = true; // hard: you let someone down. Then the duty room is no hiding place.
   if (!was) { emote(e, "🕯️"); if (e.label) { e.label.material.map = labelTex("HILDEGARD · SUCHT DICH", "#c0322a", "#fff"); e.label.material.needsUpdate = true; } if (why) setMsg(why, 4, true); }
   return true;
 }
 function hildeCalm(e, why) {
-  if (!(e.hunt > 0)) return; e.hunt = 0; emote(e, "…");
+  if (!(e.hunt > 0)) return; e.hunt = 0; e.hard = false; emote(e, "…");
   if (e.label) { e.label.material.map = labelFor(TYPES.J); e.label.material.needsUpdate = true; }
   if (why) setMsg(why, 3.5);
 }
@@ -1060,8 +1068,9 @@ function updateHildegard(e, t, dt) {
   if (seen) { e.moving = false; if (!e.wasSeen) { e.wasSeen = true; if (d < 6) sfx.stinger(); } }
   else e.wasSeen = false;
   // she notices you: right next to her, or your lamp in her face from further off. Hidden, invisible or safe: never.
-  const unseeable = playerSafe() || player.hidden || player.busy > 0 || nightTruce();
-  if (!(e.hunt > 0) && !unseeable && seeLine && d < (lampVisible() ? 6 : 2.6)) hildeHunt(22, "Die Kerze dreht sich zu dir. Hildegard hat dich bemerkt. Schau sie an, dann bleibt sie stehen.");
+  const safeNow = playerSafe() && !e.hard, unseeable = safeNow || player.hidden || player.busy > 0 || nightTruce();
+  if (!(e.hunt > 0) && !unseeable && seeLine && d < (lampVisible() ? 8 : 3.5)) hildeHunt(24, "Die Kerze dreht sich zu dir. Hildegard hat dich bemerkt. Schau sie an, dann bleibt sie stehen.");
+  else if (!(e.hunt > 0) && !unseeable && player.sprint && player.moveMag > 1 && d < 7) hildeHunt(18, "Schritte auf dem Flur. Laute. Deine. Hildegard hat sie gehört.");
   // what makes her forget
   if (e.hunt > 0) {
     if (player.noroT > 0) { hildeCalm(e, "Hildegard riecht Noro. Sie bekreuzigt sich und geht. Rückwärts."); e.stun = 4; }
@@ -1071,18 +1080,21 @@ function updateHildegard(e, t, dt) {
   }
   if (player.coffee <= 0) e.coffeeSeen = false;
   if (seen) return;
-  if (playerSafe() && e.hunt > 0) { e.moving = false; return; } // she waits at the door, she never comes in
+  if (safeNow && e.hunt > 0) { e.moving = false; return; } // she waits at the door. Unless you let someone down: then she has a key.
   const sp = (e.hunt > 0 ? 1.45 : .85) * (level.hildeFast ? 1.15 : 1) * (settings.diff === "easy" ? .8 : 1);
   let gx, gy;
   if (lure && lure.t > 0) { gx = lure.x; gy = lure.y; } // the cake in the cafeteria: even Hildegard
   else if (e.hunt > 0 && !player.hidden) { gx = Math.floor(player.x); gy = Math.floor(player.y); }
   else { // her round: a far corner, then the next
-    if (!e.round || (Math.floor(e.x) === e.round[0] && Math.floor(e.y) === e.round[1]) || (e.roundT = (e.roundT || 0) - dt) <= 0) { e.round = [Math.floor(e.x), Math.floor(e.y)]; for (let k = 0; k < 40; k++) { const x = (Math.random() * GW) | 0, y = (Math.random() * grid.length) | 0; if (enemyPass(x, y) && grid[y][x] !== "_" && Math.hypot(x - e.x, y - e.y) > 6) { e.round = [x, y]; break; } } e.roundT = 25; }
+    if (!e.round || (Math.floor(e.x) === e.round[0] && Math.floor(e.y) === e.round[1]) || (e.roundT = (e.roundT || 0) - dt) <= 0) { e.round = [Math.floor(e.x), Math.floor(e.y)]; const towards = Math.random() < .55; // her round often leads past where you are
+      for (let k = 0; k < 60; k++) { const x = (Math.random() * GW) | 0, y = (Math.random() * grid.length) | 0; if (enemyPass(x, y) && grid[y][x] !== "_" && Math.hypot(x - e.x, y - e.y) > 6 && (!towards || Math.hypot(x - player.x, y - player.y) < 7)) { e.round = [x, y]; break; } } e.roundT = 25; }
+    if (!(e.hunt > 0) && d < 7 && !e.nearSaid && Math.random() < dt * .3) { e.nearSaid = true; setMsg(pick(["Ganz in der Nähe: „Kurven… abzeichnen…“", "Eine Kerze flackert um die Ecke. Hildegard ist auf ihrer Runde.", "Schlurfende Schritte. Nicht deine."]), 3, true); }
+    if (d > 10) e.nearSaid = false;
     [gx, gy] = e.round;
   }
-  walkTo(e, gx, gy, sp, dt);
+  walkTo(e, gx, gy, sp, dt, e.hard && e.hunt > 0 ? keyPass : undefined);
   if (e.hunt > 0 && d < 8 && Math.random() < dt * 1.2) tone(160 + Math.random() * 40, 0, .06, "sine", .03);
-  if (d < .45 && player.inv <= 0 && !nightTruce() && !player.hidden && !playerSafe()) { hildegardCatch(e); hildeCalm(e); e.stun = 5; }
+  if (d < .45 && player.inv <= 0 && !nightTruce() && !player.hidden && !safeNow) { hildegardCatch(e); hildeCalm(e); e.stun = 5; }
 }
 
 // ---------- active protection: what is working right now ----------

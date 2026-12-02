@@ -32,6 +32,10 @@ input { border: 1px solid var(--line); background: var(--card); color: var(--ink
 .fb { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; } .fb.done { opacity: .5; } .fb p { margin: 0 0 4px; white-space: pre-wrap; } .fb small { color: var(--mute); }
 .err { color: var(--warn); font-family: ui-monospace, Menlo, monospace; font-size: 12px; word-break: break-all; }
 .muted { color: var(--mute); }
+.kpi.k-me b { color: #6fb8ff; } .kpi.k-bot { opacity: .65; } tr.k-me td:first-child { color: #6fb8ff; } tr.k-bot { opacity: .55; }
+details.devs { margin: 10px 0; } details.devs summary { cursor: pointer; font-weight: 700; } [data-own] { padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; white-space: nowrap; }
+.bars.hours { grid-template-columns: repeat(24, minmax(0, 1fr)); } tr.pl { cursor: pointer; } tr.pl:hover td { background: rgba(255,255,255,.04); }
+.sess { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; padding: 6px 0; } .sess > div { background: rgba(255,255,255,.04); border-radius: 8px; padding: 6px 8px; font-size: 13px; } .sess small { color: var(--mute); }
 </style>
 </head>
 <body>
@@ -42,7 +46,7 @@ input { border: 1px solid var(--line); background: var(--card); color: var(--ink
     <span class="msg">Mit deiner E-Mail: Code anfordern, Code eingeben. Bist du im Spiel auf diesem Gerät angemeldet, geht es sofort.</span>
     <div class="row"><input id="email" type="email" placeholder="E-Mail" autocomplete="email"><button id="btnSend">Code senden</button></div>
     <div class="row"><input id="code" inputmode="numeric" placeholder="Code aus der E-Mail" autocomplete="one-time-code"><button id="btnVerify" class="pri">Anmelden</button></div>
-    <div class="row" hidden><input id="key" type="password" placeholder="Admin-Schlüssel" autocomplete="off"><button id="btnKey" class="pri">Öffnen</button></div>
+    <div class="row" style="display:none"><input id="key" type="password" placeholder="Admin-Schlüssel" autocomplete="off"><button id="btnKey" class="pri">Öffnen</button></div>
     <span class="msg" id="msg"></span>
   </section>
   <section id="dash" hidden></section>
@@ -82,21 +86,54 @@ async function load() {
   try {
     let d; try { d = await rpc("hx_admin_stats", withKey({})); } catch (e) { if (akey) d = await rpc("hx_admin_stats", {}); else throw e; }
     $("login").hidden = true; $("dash").hidden = false; $("btnReload").hidden = $("btnLogout").hidden = false; $("who").textContent = sess && sess.email ? sess.email : "Admin";
+    try { d.aud = await rpc("hx_admin_audience", {}); } catch (e) { d.aud = null; }
     render(d);
   } catch (e) { $("login").hidden = false; $("dash").hidden = true; $("msg").textContent = sess || akey ? "Kein Zugriff: " + e.message : ""; }
+}
+let showBots = false;
+const fmtMin = m => { m = Math.round(+m || 0); return m >= 60 ? Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") + " min" : m + " min"; };
+const EV = { mission_start: "▶️ Mission", mission_win: "🏁 geschafft", mission_fail: "⏰ zu spät", mission_lost: "💥 Endkampf verloren", burnout: "🫠 Burnout", night_start: "🕯️ Nacht", night_win: "🌅 überlebt", night_lost: "👁 gefunden", battle: "🥊 Kampf", battle_end: "🥊 Ende", floor: "🛗 Etage", stair: "🪜 Treppe", error: "⚠️ Fehler", welcome: "👋 Start", welcome_choice: "👋 Wahl", achievement: "🏆", feedback: "💡 Vorschlag", install_guide: "📲 Installieren", gl_lost: "🖥️ Grafik weg", crash_prev: "💥 Absturz", account: "✉️ Konto" };
+const KIND = { me: "🙋", other: "👥", bot: "🤖" }, KNAME = { me: "Du", other: "Andere", bot: "Bots & Tests" };
+/* who played: you, other people, test browsers and bots. Devices of real people. Every device, with a switch "that is me". */
+function audience(a) {
+  const k = Object.fromEntries(a.kinds.map(x => [x.kind, x])), z = { players: 0, sessions: 0, minutes: 0, players_7d: 0 };
+  let h = `<h2>Wer spielt?</h2><div class="kpis">${["other", "me", "bot"].map(n => { const x = k[n] || z; return `<div class="kpi k-${n}"><b>${KIND[n]} ${x.players}</b><span>${KNAME[n]} · ${x.sessions} Sitzungen · ${x.minutes} min${n !== "bot" ? ` · ${x.players_7d} in 7 Tagen` : ""}</span></div>`; }).join("")}</div>`;
+  if (!(k.me && k.me.players)) h += `<p class="muted">Noch kein Gerät als „Du“ markiert. Unten bei deinem Gerät „Das bin ich“ antippen, oder im Spiel mit deiner E-Mail anmelden: dann wird das Gerät automatisch markiert.</p>`;
+  const devs = a.devices.filter(x => x.kind === "other"), me = a.devices.filter(x => x.kind === "me");
+  const others = a.players.filter(p => !p.is_owner), back = others.filter(p => p.days >= 2).length, sumMin = others.reduce((t, p) => t + +p.minutes, 0);
+  h += `<div class="kpis">${[["Andere: Spielzeit", fmtMin(sumMin)], ["Ø pro Spieler", fmtMin(others.length ? sumMin / others.length : 0)], ["kommen wieder", `${back} von ${others.length}`], ["längste Sitzung", fmtMin(Math.max(0, ...others.map(p => +p.longest_min)))], ["Nächte gespielt", others.reduce((t, p) => t + p.n_start, 0)], ["Missionen gespielt", others.reduce((t, p) => t + p.m_start, 0)]].map(([l, v]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join("")}</div>`;
+  const dmax = Math.max(1, ...a.days.map(x => x.players));
+  h += `<h2>Andere Spieler · letzte 14 Tage</h2><div class="bars">${a.days.map(x => `<div class="bar" title="${x.day}: ${x.players} Spieler, ${x.minutes} min"><em>${x.players || ""}</em><i style="height:${x.players / dmax * 100}%"></i><small>${x.day.slice(8)}.${x.day.slice(5, 7)}</small></div>`).join("")}</div>`;
+  const hr = Array.from({ length: 24 }, (_, k) => a.hours.find(x => x.hour === k) || { hour: k, sessions: 0, minutes: 0 }), hmax = Math.max(1, ...hr.map(x => x.sessions));
+  h += `<h2>Wann wird gespielt? <small class="muted">(Andere, deutsche Zeit)</small></h2><div class="bars hours">${hr.map(x => `<div class="bar" title="${x.hour} Uhr: ${x.sessions} Sitzungen, ${x.minutes} min"><em>${x.sessions || ""}</em><i style="height:${x.sessions / hmax * 100}%"></i><small>${x.hour % 3 ? "" : x.hour}</small></div>`).join("")}</div>`;
+  h += `<h2>Geräte (echte Spieler)</h2><div class="wrap"><table class="tbl"><tr><th>Gerät</th><th>Andere</th><th>Du</th><th>Sitzungen</th><th>Minuten</th><th>als App</th></tr>${[...new Set(a.devices.map(x => x.device))].map(dv => { const o = devs.find(x => x.device === dv) || {}, m = me.find(x => x.device === dv) || {}; return `<tr><td>${esc(dv)}</td><td class="n">${o.players || 0}</td><td class="n">${m.players || 0}</td><td class="n">${(o.sessions || 0) + (m.sessions || 0)}</td><td class="n">${(+o.minutes || 0) + (+m.minutes || 0)}</td><td class="n">${(o.pwa || 0) + (m.pwa || 0)}</td></tr>`; }).join("") || `<tr><td colspan="6" class="muted">Noch niemand.</td></tr>`}</table></div>`;
+  h += `<h2>Spieler <small class="muted">(${a.players.length} echte Geräte · antippen für Details)</small></h2><div class="wrap"><table class="tbl players"><tr><th>Name</th><th>Gerät</th><th>Tage</th><th>Sitz.</th><th>Spielzeit</th><th>Ø</th><th>Längste</th><th>Missionen</th><th>Nächte</th><th>Kämpfe</th><th>Fehler</th><th>Seit</th><th>Zuletzt</th><th>Vers.</th><th></th></tr>${a.players.map(p => `<tr class="pl${p.is_owner ? " k-me" : ""}" data-pl="${p.id}"><td>${p.is_owner ? "🙋 " : ""}${esc(p.name || "Dr. Anonym")}${p.account ? " ✉️" : ""}${p.feedback ? ` <small class="muted">💡${p.feedback}</small>` : ""}</td><td>${esc(p.device)} <small class="muted">${esc(p.screen || "")}${p.pwa ? " · App" : ""}</small></td><td class="n">${p.days}</td><td class="n">${p.sessions}</td><td class="n">${fmtMin(p.minutes)}</td><td class="n">${p.avg_min} min</td><td class="n">${p.longest_min} min</td><td class="n">${p.m_start}${p.m_win ? ` <small class="muted">(${p.m_win}✓)</small>` : ""}</td><td class="n">${p.n_start}${p.n_win ? ` <small class="muted">(${p.n_win}✓)</small>` : ""}</td><td class="n">${p.battles}</td><td class="n${p.errors ? " err" : ""}">${p.errors}</td><td>${new Date(p.first).toLocaleDateString("de-DE")}</td><td>${ago(p.last)}</td><td>${esc(p.version || "")}</td><td><button data-own="${p.id}" data-on="${p.is_owner ? 0 : 1}">${p.is_owner ? "Nicht ich" : "Das bin ich"}</button></td></tr><tr class="pl-detail" data-for="${p.id}" hidden><td colspan="15"></td></tr>`).join("")}</table></div>`;
+  h += `<label class="muted"><input type="checkbox" id="chkBots"${showBots ? " checked" : ""}> Bots &amp; Tests in „Letzte Sitzungen“ zeigen</label>`;
+  return h;
 }
 function render(d) {
   const t = d.totals, max = Math.max(1, ...d.per_day.map(x => x.sessions)), maxNp = Math.max(1, ...d.per_day.map(x => x.new_players));
   let h = `<div class="kpis">${[["Spieler gesamt", t.players], ["mit Konto", t.accounts], ["gerade aktiv", t.active_now], ["Spieler 7 Tage", t.players_7d], ["Sitzungen 24 h", t.sessions_24h], ["Sitzungen gesamt", t.sessions], ["Spielzeit gesamt", t.playtime_h + " h"], ["Ø Sitzung", t.avg_session_min + " min"], ["als App gestartet", t.pwa_share + " %"], ["Fehler 24 h", t.errors_24h, t.errors_24h > 0], ["offene Vorschläge", t.feedback_open, t.feedback_open > 0]].map(([l, v, a]) => `<div class="kpi${a ? " alert" : ""}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("")}</div>`;
+  if (d.aud) h += audience(d.aud);
   h += `<h2>Letzte 14 Tage</h2><div class="bars">${d.per_day.map(x => `<div class="bar" title="${x.day}: ${x.sessions} Sitzungen, ${x.new_players} neue Spieler, ${x.minutes} min"><em>${x.sessions || ""}</em><i style="height:${x.sessions / max * 100}%"></i><i class="np" style="height:${x.new_players / maxNp * 30}%"></i><small>${x.day.slice(8)}.${x.day.slice(5, 7)}</small></div>`).join("")}</div><div class="legend"><i style="background:var(--acc)"></i>Sitzungen <i style="background:var(--gold)"></i>neue Spieler</div>`;
   h += `<h2>Missionen</h2><div class="wrap"><table class="tbl"><tr><th>Mission</th><th>Gestartet</th><th>Geschafft</th><th>Zu spät</th><th>Endkampf verloren</th><th>Burnout</th><th>Quote</th></tr>${d.missions.map(m => `<tr><td>${esc(ROUTE[m.route] || m.route)}</td><td class="n">${m.starts}</td><td class="n">${m.wins}</td><td class="n">${m.late}</td><td class="n">${m.lost_boss}</td><td class="n">${m.burnout}</td><td class="n">${m.starts ? Math.round(m.wins / m.starts * 100) + " %" : "–"}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">Noch keine Daten</td></tr>`}</table></div>`;
   h += `<p class="muted">Nachtdienst: ${d.nights.starts} gestartet · ${d.nights.survived} überlebt · ${d.nights.found} gefunden</p>`;
   h += `<h2>Fehler</h2><div class="wrap"><table class="tbl"><tr><th>Meldung</th><th>Ort</th><th>Anzahl</th><th>Zuletzt</th></tr>${d.errors.map(e => `<tr><td class="err">${esc(e.msg)}</td><td class="err">${esc(e.at)}</td><td class="n">${e.n}</td><td>${ago(e.last)}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">Keine Fehler. 🎉</td></tr>`}</table></div>`;
   h += `<h2>Verbesserungsvorschläge</h2>${d.feedback.map(f => `<div class="fb${f.done ? " done" : ""}"><div><p>${esc(f.text)}</p><small>${esc(f.name || "Dr. Anonym")}${f.contact ? " · " + esc(f.contact) : ""} · ${ago(f.created_at)}${f.meta && f.meta.route ? " · " + esc(f.meta.route) : ""}${f.meta && f.meta.ua ? " · " + dev(f.meta.ua) : ""}</small></div><button data-fb="${f.id}">${f.done ? "↺" : "✓ erledigt"}</button></div>`).join("") || `<p class="muted">Noch keine.</p>`}`;
-  h += `<h2>Letzte Sitzungen</h2><div class="wrap"><table class="tbl"><tr><th>Wer</th><th>Gerät</th><th>App</th><th>Dauer</th><th>Missionen</th><th>Zuletzt</th></tr>${d.recent.map(s => `<tr><td>${esc(s.name || "Dr. Anonym")}${s.email ? `<br><small class="muted">${esc(s.email)}</small>` : ""}</td><td>${dev(s.ua || "")} <small class="muted">${esc(s.screen || "")}</small></td><td>${s.standalone ? "✓" : ""}</td><td class="n">${Math.round(s.seconds / 60)} min</td><td>${esc((s.missions || "").split(", ").map(r => ROUTE[r] || r).join(", "))}</td><td>${ago(s.last_seen)}</td></tr>`).join("")}</table></div>`;
+  h += `<h2>Letzte Sitzungen</h2><div class="wrap"><table class="tbl"><tr><th>Wer</th><th>Gerät</th><th>App</th><th>Dauer</th><th>Missionen</th><th>Zuletzt</th></tr>${d.recent.filter(s => showBots || s.kind !== "bot").map(s => `<tr class="k-${s.kind}"><td>${KIND[s.kind] || ""} ${esc(s.name || "Dr. Anonym")}${s.email ? `<br><small class="muted">${esc(s.email)}</small>` : ""}</td><td>${dev(s.ua || "")} <small class="muted">${esc(s.screen || "")}</small></td><td>${s.standalone ? "✓" : ""}</td><td class="n">${Math.round(s.seconds / 60)} min</td><td>${esc((s.missions || "").split(", ").map(r => ROUTE[r] || r).join(", "))}</td><td>${ago(s.last_seen)}</td></tr>`).join("")}</table></div>`;
   h += `<h2>Konten</h2><div class="wrap"><table class="tbl"><tr><th>Name</th><th>E-Mail</th><th>Seit</th></tr>${d.accounts.map(a => `<tr><td>${esc(a.name || "–")}</td><td>${esc(a.email || "")}</td><td>${new Date(a.created_at).toLocaleDateString("de-DE")}</td></tr>`).join("") || `<tr><td colspan="3" class="muted">Noch keine Konten.</td></tr>`}</table></div>`;
   $("dash").innerHTML = h;
 }
+$("dash").addEventListener("change", e => { if (e.target.id === "chkBots") { showBots = e.target.checked; load(); } });
+$("dash").addEventListener("click", async e => {
+  const r = e.target.closest("tr.pl"); if (!r || e.target.closest("button")) return;
+  const det = $("dash").querySelector(`tr.pl-detail[data-for="${r.dataset.pl}"]`); if (!det) return;
+  if (!det.hidden) { det.hidden = true; return; } det.hidden = false; det.firstElementChild.innerHTML = '<span class="muted">Lädt…</span>';
+  try { const ss = await rpc("hx_admin_player", { p_player: r.dataset.pl });
+    det.firstElementChild.innerHTML = `<div class="sess">${ss.map(x => `<div><b>${new Date(x.started_at).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</b> · ${fmtMin(x.seconds / 60)} · v${esc(x.version || "?")}${x.standalone ? " · App" : ""}<br><small>${x.events.map(ev => esc((EV[ev.k] || ev.k) + (ev.r && ev.k !== "error" ? " " + ev.r : ""))).join(" · ") || "<span class='muted'>nur geschaut</span>"}</small></div>`).join("")}</div>`;
+  } catch (er) { det.firstElementChild.textContent = "Fehler: " + er.message; }
+});
+$("dash").addEventListener("click", async e => { const o = e.target.closest("[data-own]"); if (o) { o.disabled = true; try { await rpc("hx_admin_set_owner", { p_player: o.dataset.own, p_on: o.dataset.on === "1" }); } catch (er) { alert("Ging nicht: " + er.message); } load(); } });
 $("dash").addEventListener("click", async e => { const b = e.target.closest("[data-fb]"); if (!b) return; try { await rpc("hx_admin_feedback_done", withKey({ p_id: +b.dataset.fb })); } catch (er) { try { await rpc("hx_admin_feedback_done", { p_id: +b.dataset.fb }); } catch (e2) {} } load(); });
 if (sess || akey) load();
 setInterval(() => { if (!$("dash").hidden && !document.hidden) load(); }, 60000);

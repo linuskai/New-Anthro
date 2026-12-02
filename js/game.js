@@ -5,7 +5,7 @@ let run = null;
 const player = { x: 0, y: 0, yaw: 0, pitch: 0, coffee: 0, busy: 0, airplane: 0, inv: 0, hidden: false, bob: 0, stun: 0, slip: 0, slipDir: [0, 0],
   channel: null, sprint: false, sneak: false, lamp: 100, lampOn: true, moveMag: 0, noiseT: 0 };
 let msg = { text: "", t: 0 };
-let call = null, lure = null, nerdLure = null, toastT = 0, labT = 0, blackout = 0, lightMul = 1, ceilPower = 1, zoneMsgT = 0, boltT = 0, nextBolt = 25, scare = null, scareCd = 20;
+let call = null, lure = null, nerdLure = null, toastT = 0, labT = 0, blackout = 0, lightMul = 1, ceilPower = 1, zoneMsgT = 0, boltT = 0, nextBolt = 50, scare = null, scareCd = 20;
 
 function newRun(m = "mission", route = "stay", place = "ward") {
   run = { idx: 0, step: 0, route, nerves: MAX_NERVES(), energy: 100, minutes: 0, tasks: [], tasksTotal: 0, duties: [], callsAcc: 0, callsDec: 0, papers: 0, lives: 0, talks: 0, coauthor: 0, spa: 0, reaFail: false,
@@ -54,7 +54,7 @@ function applyEnv(force) {
   const dim = level && level.dim && level.dim.has(Math.floor(player.y) * GW + Math.floor(player.x)); // the shabby doctors' room: one lamp left
   const target = bo ? .06 : (tile && !env.dark ? .32 : dim ? .52 : 1);
   lightMul += (target - lightMul) * (force ? 1 : .06);
-  const bolt = boltT > 0 ? .9 : 0;
+  const bolt = boltT > 0 ? .35 : 0; // the light comes in through the windows, the room only catches a little of it
   const dawn = run && run.mode === "night" ? Math.max(0, Math.min(1, (run.minutes - NIGHT_DAWN) / 60)) : 0;
   hemi.intensity = (env.hemi * .55 + dawn * .45) * lightMul + bolt * .6; amb.intensity = (env.amb * .45 + dawn * .15) * lightMul; sun.intensity = (env.dir * 2.6 + dawn * .5) * lightMul;
   scene.environment = bo || env.dark ? ENV_DARK : ENV_BRIGHT;
@@ -358,6 +358,69 @@ function noise(start, dur, freq, q, vol, type = "bandpass") {
     const g = actx.createGain(), t0 = actx.currentTime + start; g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + .02); g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
     s.connect(f).connect(g).connect(master); s.start(t0); s.stop(t0 + dur + .05); } catch (e) {}
 }
+
+/* sounds built sample by sample, for what oscillators cannot fake: wood creaking, thunder rolling, someone whispering.
+   Each kind is rendered a few times with different dice and then reused. */
+const synthCache = {};
+function synthBuf(key, variants, dur, fill) {
+  if (!actx) return null;
+  const list = synthCache[key] || (synthCache[key] = []);
+  if (list.length < variants) { const sr = actx.sampleRate, b = actx.createBuffer(1, Math.ceil(dur * sr), sr); fill(b.getChannelData(0), sr); list.push(b); return b; }
+  return list[(Math.random() * list.length) | 0];
+}
+function playBuf(b, vol, opts = {}) {
+  if (!actx || !b) return;
+  try { const src = actx.createBufferSource(), g = actx.createGain(), t0 = actx.currentTime + (opts.delay || 0); src.buffer = b; src.playbackRate.value = opts.rate || 1; g.gain.value = vol;
+    let n = src.connect(g); if (opts.lp) { const f = actx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = opts.lp; n = n.connect(f); }
+    if (actx.createStereoPanner && opts.pan) { const p = actx.createStereoPanner(); p.pan.value = opts.pan; n = n.connect(p); }
+    n.connect(master); if (opts.echo) { const dl = actx.createDelay(), fb = actx.createGain(); dl.delayTime.value = opts.echo; fb.gain.value = .3; n.connect(dl); dl.connect(fb).connect(dl); dl.connect(master); setTimeout(() => { try { dl.disconnect(); fb.disconnect(); } catch (e) {} }, (b.duration + 3) * 1000); }
+    src.start(t0); } catch (e) {}
+}
+// a door hinge: stick-slip. Little clicks, faster and slower as the door swings, each one ringing in the wood.
+function fillCreak(d, sr) {
+  const dur = d.length / sr, f1 = 520 + Math.random() * 380, f2 = f1 * (2.1 + Math.random() * .5), shape = .6 + Math.random() * .8;
+  let ph = 0; const ring = Math.floor(sr * .012);
+  for (let i = 0; i < d.length; i++) {
+    const t = i / sr, u = t / dur, env = Math.sin(Math.PI * Math.min(1, u * 1.15)) ** .6;
+    const rate = 28 + 70 * Math.sin(Math.PI * u) ** shape + Math.sin(t * 13) * 6; // clicks per second: slow, fast, slow
+    ph += rate / sr;
+    if (ph >= 1) { ph -= 1; const a = env * (.55 + Math.random() * .45);
+      for (let k = 0; k < ring && i + k < d.length; k++) { const tk = k / sr, dec = Math.exp(-tk * 520); d[i + k] += a * dec * (Math.sin(2 * Math.PI * f1 * tk) * .7 + Math.sin(2 * Math.PI * f2 * tk) * .35); } }
+  }
+  for (let i = 0; i < d.length; i++) d[i] = Math.tanh(d[i] * 1.4) * .8;
+}
+// thunder: maybe a crack first, then brown noise rolling in a few long swells, sinking into the floor
+function fillThunder(close) {
+  return (d, sr) => {
+    let br = 0, lp = 0, lp2 = 0; const swells = [], n = 3 + (Math.random() * 3 | 0); let at = close ? .15 : .5;
+    for (let k = 0; k < n; k++) { swells.push([at, .5 + Math.random() * 1.1, (1 - k / (n + 1)) * (.6 + Math.random() * .4)]); at += .4 + Math.random() * 1.1; }
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr, w = Math.random() * 2 - 1; br = (br + .02 * w) / 1.02; // brown noise
+      let env = 0; for (const [s0, len, a] of swells) { const x = (t - s0) / len; if (x > -.3 && x < 3) env += a * (x < 0 ? (1 + x / .3) : Math.exp(-x * 1.3)); }
+      env *= Math.exp(-t * .35);
+      const cut = .02 + .03 * Math.exp(-t * .8); lp += (br - lp) * cut; lp2 += (lp - lp2) * cut; // two poles, darker as it rolls on
+      let v = lp2 * 26 * env;
+      if (close && t < .35) v += w * Math.exp(-t * 18) * .55 + (Math.random() * 2 - 1) * Math.exp(-t * 9) * .2; // the crack
+      d[i] = Math.tanh(v * 1.6);
+    }
+  };
+}
+// a whisper: breath through a mouth. Noise, shaped into syllables, with moving formants and a hiss on the s-sounds
+function fillWhisper(d, sr) {
+  const syl = []; let t = .1; const n = 5 + (Math.random() * 6 | 0);
+  for (let k = 0; k < n; k++) { const len = .09 + Math.random() * .17; syl.push([t, len, 900 + Math.random() * 1700, 1800 + Math.random() * 1500, Math.random() < .3]); t += len + (Math.random() < .25 ? .18 : .03); }
+  let lo = 0, bp = 0, lo2 = 0, bp2 = 0, hp = 0, prev = 0;
+  for (let i = 0; i < d.length; i++) {
+    const tt = i / sr, w = Math.random() * 2 - 1;
+    const s = syl.find(x => tt >= x[0] - .02 && tt < x[0] + x[1] + .03); if (!s) { d[i] = 0; continue; }
+    const u = (tt - s[0]) / s[1], env = Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, u)))) ** .7;
+    const fA = s[2] * (1 + .25 * u), fB = s[3] * (1 - .15 * u), q = .12;
+    let f = 2 * Math.sin(Math.PI * fA / sr); lo += f * bp; const hi = w - lo - q * bp; bp += f * hi; // state-variable band-pass, formant 1
+    f = 2 * Math.sin(Math.PI * fB / sr); lo2 += f * bp2; const hi2 = w - lo2 - q * bp2; bp2 += f * hi2; // formant 2
+    hp = .92 * (hp + w - prev); prev = w; // the s
+    d[i] = env * (s[4] ? hp * .18 + bp2 * .06 : bp * .1 + bp2 * .08);
+  }
+}
 const sfx = {
   hit: () => { const v = Math.floor(Math.random() * 3); noise(0, .18, 160 + v * 40, .9, .22, "lowpass"); tone(95 - v * 10, 0, .22, "sine", .14, 45); if (v === 2) noise(.02, .06, 1800, 2, .05); }, // a dull thud, three kinds
   pick: () => { tone(880, 0, .08, "triangle", .08); tone(1320, .08, .1, "triangle", .08); },
@@ -365,14 +428,18 @@ const sfx = {
   floor: () => { tone(660, 0, .1, "triangle", .08); tone(880, .1, .1, "triangle", .08); tone(1100, .2, .2, "triangle", .08); },
   step: () => noise(0, .05, 350, 1.2, .04), zap: () => { noise(0, .25, 4000, .5, .2, "highpass"); tone(60, 0, .25, "square", .08); },
   slip: () => tone(500, 0, .35, "sine", .07, 120), alarm: () => { for (let i = 0; i < 4; i++) { tone(960, i * .5, .22, "square", .05); tone(770, i * .5 + .25, .22, "square", .05); } },
-  creak: () => { tone(180 + Math.random() * 80, 0, 1.2, "sawtooth", .025, 60); noise(0, 1.2, 600, 4, .02); },
-  slam: () => { noise(0, .5, 120, .7, .25, "lowpass"); tone(55, 0, .4, "sine", .15, 35); }, whisper: () => noise(0, 1.4, 2400, 6, .05),
-  power: () => tone(80, 0, 1.2, "sawtooth", .07, 420), powerDown: () => tone(420, 0, .9, "sawtooth", .07, 50),
+  creak: () => playBuf(synthBuf("creak", 4, 1.3 + Math.random() * .6, fillCreak), .32, { pan: (Math.random() - .5) * 1.2, lp: 2600 }), // a door hinge, slowly
+  slam: () => { noise(0, .5, 120, .7, .25, "lowpass"); tone(55, 0, .4, "sine", .15, 35); }, whisper: () => playBuf(synthBuf("whisper", 5, 2, fillWhisper), .7, { pan: Math.random() < .5 ? -.8 : .8, echo: .11, lp: 4200 }), // right by your ear, left or right
+  // power back: a heavy relay, then the tubes flicker on one after another with a ping, and the transformer starts to hum
+  power: () => { noise(0, .08, 1800, 1.5, .1); tone(70, 0, .25, "sine", .14, 45); [.35, .6, .72, 1.05].forEach((t, i) => { noise(t, .04, 3500, 3, .05); tone(2200 + i * 160, t + .01, .25, "sine", .018); tone(100, t, .18, "sawtooth", .03, 100); }); tone(50, .3, 1.8, "sawtooth", .045, 100); tone(100, 1.1, 1.4, "triangle", .03); },
+  // power gone: a relay clacks, the hum sinks away like a machine winding down, the tubes tick as they cool
+  powerDown: () => { noise(0, .06, 2200, 1.5, .1); tone(60, 0, .3, "sine", .15, 35); tone(100, .02, 1.9, "sawtooth", .06, 18); tone(200, .02, 1.2, "triangle", .02, 30); noise(.05, 1.4, 4200, 6, .012); for (let i = 0; i < 3; i++) noise(.8 + i * .45 + Math.random() * .2, .02, 3000, 4, .03); },
   cpr: () => tone(140, 0, .08, "sine", .12), knock: () => noise(0, .15, 200, 1, .15, "lowpass"), spray: () => noise(0, .6, 5000, .4, .12, "highpass"),
   ding: () => { tone(1320, 0, .3, "sine", .06); tone(990, .25, .4, "sine", .06); }, stinger: () => { tone(110, 0, 1.6, "sawtooth", .04, 104); tone(116, 0, 1.6, "sawtooth", .03, 123); },
   car: () => { tone(90, 0, .6, "sawtooth", .05, 60); noise(0, .4, 300, 1, .06); }, spa: () => { tone(523, 0, .8, "sine", .05); tone(659, .2, .8, "sine", .05); tone(784, .4, 1, "sine", .05); },
   sus: () => tone(620, 0, .18, "sine", .04, 760), spot: () => { const v = Math.random() < .5; noise(0, .35, v ? 900 : 1300, 3, .05); tone(v ? 147 : 165, 0, .5, "triangle", .06, v ? 196 : 220); tone(73, 0, .6, "sine", .08); }, // a sharp breath and a low swell, no beep
-  thunder: () => { noise(0, 2.4, 90, .6, .3, "lowpass"); noise(.1, 1.2, 300, .8, .08); }, tick: () => tone(1500, 0, .025, "triangle", .025), beep: () => tone(880, 0, .09, "sine", .04), door: () => { noise(0, .14, 260, 1, .14, "lowpass"); tone(190, .02, .3, "sawtooth", .018, 120); },
+  thunder: close => { const c = close === undefined ? Math.random() < .4 : close; playBuf(synthBuf(c ? "thunderN" : "thunderF", 3, 6.5, fillThunder(c)), c ? .45 : .38, { lp: c ? 1400 : 500 }); tone(32, c ? .1 : .4, 3.5, "sine", .1, 24); }, // deep, rolling, far or close
+  tick: () => tone(1500, 0, .025, "triangle", .025), beep: () => tone(880, 0, .09, "sine", .04), door: () => { noise(0, .14, 260, 1, .14, "lowpass"); tone(190, .02, .3, "sawtooth", .018, 120); },
   lift: () => { tone(988, 0, .5, "sine", .05); tone(784, .35, .7, "sine", .05); },
   pa: () => { tone(523, 0, .8, "sine", .05); tone(659, .2, .8, "sine", .05); tone(784, .4, 1, "sine", .05); }, // the announcement gong
   boom: () => { noise(0, 2.8, 55, .7, .28, "lowpass"); tone(36, 0, 2.4, "sine", .16, 28); }, // something heavy, far below, in the basement

@@ -529,7 +529,7 @@ function autoGraphics(dt) {
   GFX.t += dt; GFX.n++;
   if (GFX.t < 6) return;
   const fps = GFX.n / GFX.t, i = GFX_ORDER.indexOf(settings.autoTier); GFX.t = 0; GFX.n = 0;
-  if (fps >= 27 || i <= 0) return;
+  if (fps >= 16 || i <= 0) return; // only when it really does not work: under 16 frames a second for 6 seconds
   settings.autoTier = GFX_ORDER[i - 1]; applyGfx(true);
   setMsg("Grafik auf „" + Q.name + "“ gestellt, damit es flüssiger läuft. Ändern: Pause → Grafik.", 4);
   typeof track === "function" && track("gfx_auto", { fps: Math.round(fps), to: settings.autoTier });
