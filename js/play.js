@@ -936,15 +936,18 @@ function failTask() {
   updateHud(); checkDeath();
 }
 /* found: they did not look for you all night for nothing. A short talk about the emergency that is none. It changes nothing; that is the point. */
-const NIGHT_PA = ["„Der Besitzer des weißen Kittels in der Kantine wird gebeten, ihn abzuholen. Er bewegt sich. Er hat Hunger.“",
-  "„Der diensthabende Arzt bitte auf alle Stationen. Gleichzeitig. Wer sich teilen kann, bekommt eine Zulage.“",
-  "„Es wurde ein Feierabend gefunden. Er kann an der Pforte abgeholt werden. Er ist aus dem Jahr 2011 und sehr scheu.“",
+const NIGHT_PA = ["„Liebe Nachtschicht: Schlafen ist nicht vorgesehen. Für die Patienten schon. Bitte nicht verwechseln.“",
+  "„Der diensthabende Arzt bitte auf alle Stationen. Gleichzeitig. Wer sich teilen kann, bekommt eine Zulage. Brutto.“",
+  "„Wegen Personalmangel ist der Diensthabende ab sofort für das ganze Haus zuständig. Und das Nachbarhaus. Und den Parkplatz.“",
+  "„Es wurde ein Feierabend gefunden. Er kann an der Pforte abgeholt werden. Er ist von 2011 und sehr scheu.“",
+  "„Das Controlling dankt der Nachtschicht für ihren Einsatz. Es schläft jetzt. Gute Nacht.“",
+  "„Die Kantine hat geöffnet. Von 12:00 bis 12:05 Uhr. Mittags. Gestern.“",
   "„Schwester Hildegard bitte NICHT an die Information. Sie ist schon da. Sie steht hinter der Person, die das hier liest.“",
-  "„Der Mond hat sich in der Notaufnahme angemeldet. Kategorie Grün. Er bittet um ein Bett mit Fenster.“",
-  "„Es ist drei Uhr. Die Uhren im Haus wurden aus Kostengründen gebeten, langsamer zu laufen. Sie haben zugestimmt.“",
-  "„Achtung: Ein Schaf aus Zimmer 9 zählt jetzt die Patienten. Bei 34 schläft es ein. Wir sind bei 33.“",
   "„Der Hintergrunddienst ist erreichbar. Er schläft in einem Schrank im Keller. Klopfen Sie dreimal. Klopfen Sie nicht viermal.“",
-  "„Die Wartenummer 312 wird aufgerufen. Die Wartenummer 312 ist bereits da. Sie steht in jedem Raum gleichzeitig.“",
+  "„Die Uhren im Haus wurden aus Kostengründen gebeten, langsamer zu laufen. Sie haben zugestimmt. Die Nacht dauert jetzt elf Stunden.“",
+  "„Achtung: Ein Schaf aus Zimmer 9 zählt jetzt die Patienten. Bei 34 schläft es ein. Wir sind bei 33.“",
+  "„Die Wartenummer 312 wird aufgerufen. Sie ist bereits da. Sie steht in jedem Raum gleichzeitig.“",
+  "„Gute Nachricht: Ihre Ruhezeit wurde genehmigt. Sie beginnt 07:30 Uhr. Übermorgen.“",
   "„Wir bitten um Verständnis.“ (Mehr kam nicht. Das Mikrofon atmet noch.)"];
 const FOUND_TALKS = {
   Q: [["„Herr Doktor, meine Nase läuft. Aber nur links. Warum nicht rechts?“", ["„Das ist Zufall.“", "„Zufall gibt es nicht. Das hat mein Heilpraktiker gesagt.“ Er hält die rechte Nasenseite zu. Zur Sicherheit."], ["„Soll ich rechts nachsehen?“", "Er dreht dir die rechte Seite zu. Ihr schaut gemeinsam hinein. Da ist nichts. Das beunruhigt ihn am meisten."], ["„Seien Sie froh.“", "„Bin ich nicht.“ Er schlafwandelt beleidigt weiter."]],

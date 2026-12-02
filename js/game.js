@@ -479,8 +479,8 @@ const sfx = {
   floor: () => { tone(660, 0, .1, "triangle", .08); tone(880, .1, .1, "triangle", .08); tone(1100, .2, .2, "triangle", .08); },
   step: () => noise(0, .05, 350, 1.2, .04), zap: () => { noise(0, .25, 4000, .5, .2, "highpass"); tone(60, 0, .25, "square", .08); },
   slip: () => tone(500, 0, .35, "sine", .07, 120), alarm: () => { for (let i = 0; i < 4; i++) { tone(960, i * .5, .22, "square", .05); tone(770, i * .5 + .25, .22, "square", .05); } },
-  creak: () => playBuf(synthBuf("creak2", 4, 1.2 + Math.random() * .6, fillCreak), .09, { pan: (Math.random() - .5) * 1.2, lp: 3200 }), // a door hinge, slowly, somewhere
-  slam: () => { noise(0, .5, 120, .7, .25, "lowpass"); tone(55, 0, .4, "sine", .15, 35); }, whisper: () => playBuf(synthBuf("whisper", 5, 2, fillWhisper), .7, { pan: Math.random() < .5 ? -.8 : .8, echo: .11, lp: 4200 }), // right by your ear, left or right
+  creak: () => playBuf(synthBuf("creak2", 4, 1.2 + Math.random() * .6, fillCreak), .065, { pan: (Math.random() - .5) * 1.2, lp: 3200 }), // a door hinge, slowly, somewhere
+  slam: () => { noise(0, .5, 120, .7, .25, "lowpass"); tone(55, 0, .4, "sine", .15, 35); }, whisper: () => playBuf(synthBuf("whisper", 5, 2, fillWhisper), .22, { pan: Math.random() < .5 ? -.8 : .8, echo: .11, lp: 4200 }), // right by your ear, left or right
   // power cut: arc and sparks, the breaker, the transformer dying
   powerDown: () => playBuf(synthBuf("powercut", 3, 2.2, fillPowerCut), .5),
   cpr: () => tone(140, 0, .08, "sine", .12), knock: () => noise(0, .15, 200, 1, .15, "lowpass"), spray: () => noise(0, .6, 5000, .4, .12, "highpass"),

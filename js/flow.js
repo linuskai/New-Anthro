@@ -12,7 +12,7 @@ function startStory(m, route, place) {
   newRun(m, lastRoute, lastPlace); loadFloor(run.idx); $("hudClock").textContent = fmtTime(m === "night" ? NIGHT_START - 2 : -20);
   mode = "story"; story = { i: -1, shown: 0, full: "", t: 0, yaw0: player.yaw, lines: m === "night" ? (nightER() ? STORY_NIGHT_ER : STORY_NIGHT) : STORY_OPEN.concat(mission().story) };
   $("story").hidden = false; document.body.classList.add("cine");
-  if (m === "mission" && store.get("hospital-escape-seen-" + lastRoute)) { run.quick = true; story.i = story.lines.length; endStory(); return; }
+  // the intro plays every time; whoever knows it taps „Überspringen“
   storyNext();
   setTimeout(() => $("btnStoryNext").focus({ preventScroll: true }), 50);
 }
