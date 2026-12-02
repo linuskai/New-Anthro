@@ -215,7 +215,7 @@ function ambienceTick(dt) {
   if ((run.moanT = (run.moanT ?? 40) - dt) <= 0) { run.moanT = 50 + Math.random() * 40; sfx.moan(); if (Math.random() < .3) setMsg(pick(["Irgendwo singt jemand. Ohne Worte.", "Eine Stimme. Weit weg. Oder ganz nah.", "Das war der Wind. Hier gibt es keinen Wind."]), 3, true); }
   if ((run.ambT = (run.ambT ?? 30) - dt) > 0) return;
   run.ambT = 45 + Math.random() * 35;
-  const late = run.hour >= 3, k = pick(late ? ["boom", "pipes", "thump", "chime", "breath"] : ["boom", "pipes", "breath", "chime"]);
+  const late = run.hour >= 3, k = pick(late ? ["undead", "thump", "chime", "breath", "undead"] : ["undead", "breath", "chime"]);
   sfx[k] && sfx[k]();
   if (k === "moan" && Math.random() < .3) setMsg(pick(["Irgendwo singt jemand. Ohne Worte.", "Eine Stimme. Weit weg. Oder ganz nah.", "Das war der Wind. Hier gibt es keinen Wind."]), 3, true);
   if (k === "chime" && Math.random() < .4) setMsg(pick(["Eine Spieluhr. Auf der Kinderstation. Die seit 2015 geschlossen ist.", "Die Spieluhr spielt etwas langsamer als eben."]), 3, true);

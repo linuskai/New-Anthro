@@ -376,18 +376,69 @@ function playBuf(b, vol, opts = {}) {
     n.connect(master); if (opts.echo) { const dl = actx.createDelay(), fb = actx.createGain(); dl.delayTime.value = opts.echo; fb.gain.value = .3; n.connect(dl); dl.connect(fb).connect(dl); dl.connect(master); setTimeout(() => { try { dl.disconnect(); fb.disconnect(); } catch (e) {} }, (b.duration + 3) * 1000); }
     src.start(t0); } catch (e) {}
 }
-// a door hinge: stick-slip. Little clicks, faster and slower as the door swings, each one ringing in the wood.
+// a resonator: rings at f with bandwidth bw when kicked (two poles)
+function reson(f, bw, sr) { const r = Math.exp(-Math.PI * bw / sr), c = 2 * r * Math.cos(2 * Math.PI * f / sr), r2 = r * r; let y1 = 0, y2 = 0; return x => { const y = x + c * y1 - r2 * y2; y2 = y1; y1 = y; return y; }; }
+// a door hinge: stick-slip at audio rate. The slips are the pitch (it glides up and down as the door swings), the wood rings, some slips catch and skip.
 function fillCreak(d, sr) {
-  const dur = d.length / sr, f1 = 520 + Math.random() * 380, f2 = f1 * (2.1 + Math.random() * .5), shape = .6 + Math.random() * .8;
-  let ph = 0; const ring = Math.floor(sr * .012);
+  const dur = d.length / sr, base = 120 + Math.random() * 90, up = .5 + Math.random() * .6, A = reson(1100 + Math.random() * 500, 160, sr), B = reson(2600 + Math.random() * 600, 260, sr);
+  let ph = 0;
   for (let i = 0; i < d.length; i++) {
-    const t = i / sr, u = t / dur, env = Math.sin(Math.PI * Math.min(1, u * 1.15)) ** .6;
-    const rate = 28 + 70 * Math.sin(Math.PI * u) ** shape + Math.sin(t * 13) * 6; // clicks per second: slow, fast, slow
-    ph += rate / sr;
-    if (ph >= 1) { ph -= 1; const a = env * (.55 + Math.random() * .45);
-      for (let k = 0; k < ring && i + k < d.length; k++) { const tk = k / sr, dec = Math.exp(-tk * 520); d[i + k] += a * dec * (Math.sin(2 * Math.PI * f1 * tk) * .7 + Math.sin(2 * Math.PI * f2 * tk) * .35); } }
+    const t = i / sr, u = t / dur, env = Math.min(1, t / .12) * Math.min(1, (dur - t) / .3) * (.7 + .3 * Math.sin(t * 9 + Math.sin(t * 3)));
+    const f = base * (1 + up * Math.sin(Math.PI * u) ** 1.3) * (1 + (Math.random() - .5) * .08);
+    ph += f / sr; let x = 0;
+    if (ph >= 1) { ph -= 1; if (Math.random() > .06) x = (.5 + Math.random() * .5) * env; }
+    d[i] = A(x) * .55 + B(x) * .25;
   }
-  for (let i = 0; i < d.length; i++) d[i] = Math.tanh(d[i] * 1.4) * .8;
+  let m = 0; for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i])); for (let i = 0; i < d.length; i++) d[i] /= m || 1;
+}
+// power cut: the line arcs and crackles, a breaker slams, the transformer hum sinks and dies, a tube ticks as it cools
+function fillPowerCut(d, sr) {
+  const R = reson(2900, 900, sr), H = reson(5200, 1400, sr); let gate = 1, gT = 0, lp = 0;
+  for (let i = 0; i < d.length; i++) {
+    const t = i / sr; let v = 0;
+    if (t < .55) { // the arc: buzzing at mains frequency, chopped up, with sparks
+      if ((gT -= 1) <= 0) { gT = sr / (30 + Math.random() * 110); gate = Math.random() < .7 ? .4 + Math.random() * .6 : 0; }
+      const buzz = Math.sign(Math.sin(2 * Math.PI * 100 * t)) * .35 + Math.sin(2 * Math.PI * 300 * t) * .2, n = Math.random() * 2 - 1;
+      const spark = Math.random() < .004 ? (Math.random() < .5 ? -1 : 1) * 2.2 : 0;
+      v = gate * (buzz * .5 + R(n) * .05 + H(n) * .03) * (1 - t / .7) + H(spark) * .08;
+    }
+    const tb = t - .55; if (tb >= 0 && tb < .25) v += Math.sin(2 * Math.PI * 52 * tb) * Math.exp(-tb * 16) * .9 + (tb < .006 ? (Math.random() * 2 - 1) * .8 : 0); // the breaker
+    const th = t - .56; if (th >= 0) { const f = 35 + 65 * Math.exp(-th * 2.2), a = Math.exp(-th * 1.6) * .35, w = 2 * Math.PI * f * th; v += a * (Math.sin(w) + .5 * Math.sin(2 * w) + .25 * Math.sin(3 * w)); } // the hum sinks away
+    for (const tk of [1.45, 1.9]) { const x = t - tk; if (x >= 0 && x < .01) v += (Math.random() * 2 - 1) * .25 * (1 - x / .01); }
+    lp += (v - lp) * .5; d[i] = Math.tanh(lp * 1.3);
+  }
+}
+// an engine starting: the starter grinds a few times, it catches, revs once and settles into idle
+function fillEngine(d, sr) {
+  let ph = 0, lp = 0, lp2 = 0, pulse = 0; const R = reson(110, 60, sr);
+  for (let i = 0; i < d.length; i++) {
+    const t = i / sr, n = Math.random() * 2 - 1; let v = 0;
+    if (t < 1.15) { const comp = Math.abs(Math.sin(Math.PI * 5.5 * t)) ** 2; ph += (180 + 30 * comp) / sr; v = ((ph % 1) * 2 - 1) * .25 * (.35 + comp) + n * .08 * comp; } // the starter: rr-rr-rr
+    else {
+      const tc = t - 1.15, fr = tc < .35 ? 16 + tc / .35 * 44 : 60 * Math.exp(-(tc - .35) * 1.7) + 28 * (1 - Math.exp(-(tc - .35) * 1.7)); // firing rate: catch, rev, idle
+      ph += fr / sr; if (ph >= 1) { ph -= 1; pulse = 1; } pulse *= Math.exp(-1 / (sr * .022));
+      v = R(n * pulse) * .0016 + pulse * Math.sin(2 * Math.PI * fr * 2 * t) * .35 + n * .05 * pulse;
+      v *= Math.min(1, (d.length / sr - t) / .6); // fade
+    }
+    lp += (v - lp) * .25; lp2 += (lp - lp2) * .25; d[i] = Math.tanh(lp2 * 1.1);
+  }
+}
+// something undead: a wet, low voice with a broken rattle in it, sliding down; sometimes bones clatter after
+function fillUndead(d, sr) {
+  const dur = d.length / sr, f0 = 75 + Math.random() * 35, F1 = reson(620, 120, sr), F2 = reson(1050, 160, sr), F3 = reson(2500, 300, sr), bones = Math.random() < .55;
+  const C = reson(1700 + Math.random() * 400, 250, sr), boneT = []; if (bones) { let tb = dur * .72; for (let k = 0; k < 7 + (Math.random() * 6 | 0); k++) { boneT.push(tb); tb += .035 + Math.random() * .06; } }
+  let ph = 0, lp = 0;
+  for (let i = 0; i < d.length; i++) {
+    const t = i / sr, u = Math.min(1, t / (dur * .7));
+    const env = Math.min(1, t / .25) * Math.max(0, 1 - Math.max(0, t - dur * .5) / (dur * .2)) * (.75 + .25 * Math.sin(2 * Math.PI * 6.5 * t)); // swell, gurgle, die
+    const f = f0 * (1 - .28 * u) * (1 + (Math.random() - .5) * .14); ph += f / sr;
+    let g = 0; if (ph >= 1) { ph -= Math.random() < .12 ? 0 : 1; if (ph >= 1) ph -= 1; g = .6 + Math.random() * .4; } // vocal fry: irregular, sometimes a period is skipped
+    const x = g * env + (Math.random() * 2 - 1) * .05 * env;
+    let v = F1(x) * .5 + F2(x) * .3 + F3(x) * .08;
+    for (const tb of boneT) { const y = t - tb; if (y >= 0 && y < .004) v += C((Math.random() * 2 - 1)) * .4; }
+    lp += (v - lp) * .45; d[i] = lp;
+  }
+  let m = 0; for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i])); for (let i = 0; i < d.length; i++) d[i] = Math.tanh(d[i] / (m || 1) * 1.6) * .85;
 }
 // thunder: maybe a crack first, then brown noise rolling in a few long swells, sinking into the floor
 function fillThunder(close) {
@@ -428,22 +479,21 @@ const sfx = {
   floor: () => { tone(660, 0, .1, "triangle", .08); tone(880, .1, .1, "triangle", .08); tone(1100, .2, .2, "triangle", .08); },
   step: () => noise(0, .05, 350, 1.2, .04), zap: () => { noise(0, .25, 4000, .5, .2, "highpass"); tone(60, 0, .25, "square", .08); },
   slip: () => tone(500, 0, .35, "sine", .07, 120), alarm: () => { for (let i = 0; i < 4; i++) { tone(960, i * .5, .22, "square", .05); tone(770, i * .5 + .25, .22, "square", .05); } },
-  creak: () => playBuf(synthBuf("creak", 4, 1.3 + Math.random() * .6, fillCreak), .32, { pan: (Math.random() - .5) * 1.2, lp: 2600 }), // a door hinge, slowly
+  creak: () => playBuf(synthBuf("creak2", 4, 1.2 + Math.random() * .6, fillCreak), .09, { pan: (Math.random() - .5) * 1.2, lp: 3200 }), // a door hinge, slowly, somewhere
   slam: () => { noise(0, .5, 120, .7, .25, "lowpass"); tone(55, 0, .4, "sine", .15, 35); }, whisper: () => playBuf(synthBuf("whisper", 5, 2, fillWhisper), .7, { pan: Math.random() < .5 ? -.8 : .8, echo: .11, lp: 4200 }), // right by your ear, left or right
-  // power back: a heavy relay, then the tubes flicker on one after another with a ping, and the transformer starts to hum
-  power: () => { noise(0, .08, 1800, 1.5, .1); tone(70, 0, .25, "sine", .14, 45); [.35, .6, .72, 1.05].forEach((t, i) => { noise(t, .04, 3500, 3, .05); tone(2200 + i * 160, t + .01, .25, "sine", .018); tone(100, t, .18, "sawtooth", .03, 100); }); tone(50, .3, 1.8, "sawtooth", .045, 100); tone(100, 1.1, 1.4, "triangle", .03); },
-  // power gone: a relay clacks, the hum sinks away like a machine winding down, the tubes tick as they cool
-  powerDown: () => { noise(0, .06, 2200, 1.5, .1); tone(60, 0, .3, "sine", .15, 35); tone(100, .02, 1.9, "sawtooth", .06, 18); tone(200, .02, 1.2, "triangle", .02, 30); noise(.05, 1.4, 4200, 6, .012); for (let i = 0; i < 3; i++) noise(.8 + i * .45 + Math.random() * .2, .02, 3000, 4, .03); },
+  // power cut: arc and sparks, the breaker, the transformer dying
+  powerDown: () => playBuf(synthBuf("powercut", 3, 2.2, fillPowerCut), .5),
   cpr: () => tone(140, 0, .08, "sine", .12), knock: () => noise(0, .15, 200, 1, .15, "lowpass"), spray: () => noise(0, .6, 5000, .4, .12, "highpass"),
   ding: () => { tone(1320, 0, .3, "sine", .06); tone(990, .25, .4, "sine", .06); }, stinger: () => { tone(110, 0, 1.6, "sawtooth", .04, 104); tone(116, 0, 1.6, "sawtooth", .03, 123); },
-  car: () => { tone(90, 0, .6, "sawtooth", .05, 60); noise(0, .4, 300, 1, .06); }, spa: () => { tone(523, 0, .8, "sine", .05); tone(659, .2, .8, "sine", .05); tone(784, .4, 1, "sine", .05); },
+  car: () => playBuf(synthBuf("engine", 2, 3.4, fillEngine), .35), // Feierabend: the engine starts
+  honk: () => { tone(415, 0, .35, "square", .05); tone(523, 0, .35, "square", .04); noise(.05, .5, 2600, 4, .05); }, // a horn and tyres
+  spa: () => { tone(523, 0, .8, "sine", .05); tone(659, .2, .8, "sine", .05); tone(784, .4, 1, "sine", .05); },
   sus: () => tone(620, 0, .18, "sine", .04, 760), spot: () => { const v = Math.random() < .5; noise(0, .35, v ? 900 : 1300, 3, .05); tone(v ? 147 : 165, 0, .5, "triangle", .06, v ? 196 : 220); tone(73, 0, .6, "sine", .08); }, // a sharp breath and a low swell, no beep
   thunder: close => { const c = close === undefined ? Math.random() < .4 : close; playBuf(synthBuf(c ? "thunderN" : "thunderF", 3, 6.5, fillThunder(c)), c ? .45 : .38, { lp: c ? 1400 : 500 }); tone(32, c ? .1 : .4, 3.5, "sine", .1, 24); }, // deep, rolling, far or close
   tick: () => tone(1500, 0, .025, "triangle", .025), beep: () => tone(880, 0, .09, "sine", .04), door: () => { noise(0, .14, 260, 1, .14, "lowpass"); tone(190, .02, .3, "sawtooth", .018, 120); },
   lift: () => { tone(988, 0, .5, "sine", .05); tone(784, .35, .7, "sine", .05); },
   pa: () => { tone(523, 0, .8, "sine", .05); tone(659, .2, .8, "sine", .05); tone(784, .4, 1, "sine", .05); }, // the announcement gong
-  boom: () => { noise(0, 2.8, 55, .7, .28, "lowpass"); tone(36, 0, 2.4, "sine", .16, 28); }, // something heavy, far below, in the basement
-  pipes: () => { tone(62 + Math.random() * 10, 0, 2.6, "sawtooth", .025, 48); noise(.3, 2.2, 140, 2, .05, "lowpass"); for (let i = 0; i < 3; i++) noise(.6 + i * .5, .08, 900, 3, .03); }, // the pipes groan, then tick
+  undead: () => playBuf(synthBuf("undead", 4, 2.6 + Math.random() * .6, fillUndead), .45, { pan: (Math.random() - .5) * 1.4, echo: .19 }), // something undead groans, sometimes bones clatter
   thump: () => { for (let i = 0; i < 3; i++) { noise(i * .55, .2, 90, 1, .2, "lowpass"); tone(48, i * .55, .25, "sine", .12, 38); } }, // three blows behind a wall
   moan: () => ghostVoice(190 + Math.random() * 60, 3.2, .05), // a long, wavering voice with nobody behind it
   chime: () => { const n = [659, 622, 523, 494, 440]; for (let i = 0; i < 5; i++) tone(n[i] * (1 + (Math.random() - .5) * .02), i * .42, .9, "sine", .022); }, // a music box, out of tune, a little slower each time
