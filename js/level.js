@@ -364,6 +364,7 @@ function buildLevel(idx) {
   for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
     const ch = grid[y][x], wx = (x + .5) * S, wz = (y + .5) * S, alongZ = openTile(x, y - 1) || openTile(x, y + 1);
     if (ch === "B") {
+      if (lv.zone[y * GW + x] !== 1 && r() < .45) { const sp = 91 + Math.floor(r() * 9); (lv.monitors || (lv.monitors = [])).push({ x: x + .5, y: y + .5, hr: 56 + r() * 40, f: 560 + (sp - 85) * 32, t: r() }); } // a bedside monitor that beeps
       if (idx !== 2) { const n = DIRS.find(([dx, dy]) => cell(x + dx, y + dy) === "." || cell(x + dx, y + dy) === ":"); if (n) lv.props.push({ kind: "bedhide", x: x + .5 + n[0] * .75, y: y + .5 + n[1] * .75 }); }
       const g = idx === 2 ? stretcher() : hospitalBed({ blanket: pick([0x8fb7d9, 0xb9d3a8, 0xe8d8b8, 0xc8b8d8]), nightstand: lv.zone[y * GW + x] !== 1 });
       const pat = makePerson({ skin: rnd(SKIN), hair: rnd(HAIR), hairStyle: "messy", gown: true, shirt: 0x9cc6e6, noShadow: true });

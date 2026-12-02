@@ -363,6 +363,19 @@ function noise(start, dur, freq, q, vol, type = "bandpass") {
 /* sounds built sample by sample, for what oscillators cannot fake: wood creaking, thunder rolling, someone whispering.
    Each kind is rendered a few times with different dice and then reused. */
 const synthCache = {};
+// a rattling breath: in (rising hiss through the throat), a catch, out (longer, lower), with the wet crackle of secretions on both
+function fillBreath(d, sr) {
+  const n = 2, len = d.length / sr; let lp = 0, bp = 0, lo = 0;
+  for (let i = 0; i < d.length; i++) {
+    const t = i / sr, cyc = t % (len / n), inh = cyc < .95, u = inh ? cyc / .95 : (cyc - 1.15) / 0.85;
+    let env = 0; if (inh) env = Math.sin(Math.PI * u) ** .8 * .8; else if (cyc > 1.15 && cyc < 2.0) env = Math.sin(Math.PI * Math.min(1, u)) ** .6;
+    const w = Math.random() * 2 - 1, f = inh ? 700 + 500 * u : 900 - 400 * u, q = .25; // a moving formant: the throat
+    const k = 2 * Math.sin(Math.PI * f / sr); lo += k * bp; const hi = w - lo - q * bp; bp += k * hi;
+    const rattle = (Math.sin(2 * Math.PI * (inh ? 23 : 17) * t + Math.sin(t * 9) * 2) > .55 ? 1 : .35) * (Math.random() < .015 ? 3 : 1); // gurgling, irregular
+    lp += (bp * env * rattle - lp) * .35; d[i] = lp * .5;
+  }
+  let m = 0; for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i])); for (let i = 0; i < d.length; i++) d[i] /= m || 1;
+}
 function synthBuf(key, variants, dur, fill) {
   if (!actx) return null;
   const list = synthCache[key] || (synthCache[key] = []);
@@ -480,7 +493,7 @@ const sfx = {
   floor: () => { tone(660, 0, .1, "triangle", .08); tone(880, .1, .1, "triangle", .08); tone(1100, .2, .2, "triangle", .08); },
   step: () => noise(0, .05, 350, 1.2, .04), zap: () => { noise(0, .25, 4000, .5, .2, "highpass"); tone(60, 0, .25, "square", .08); },
   slip: () => tone(500, 0, .35, "sine", .07, 120), alarm: () => { for (let i = 0; i < 4; i++) { tone(960, i * .5, .22, "square", .05); tone(770, i * .5 + .25, .22, "square", .05); } },
-  creak: () => playBuf(synthBuf("creak2", 4, 1.2 + Math.random() * .6, fillCreak), .065, { pan: (Math.random() - .5) * 1.2, lp: 3200 }), // a door hinge, slowly, somewhere
+  creak: () => playBuf(synthBuf("creak2", 4, 1.2 + Math.random() * .6, fillCreak), .04, { pan: (Math.random() - .5) * 1.2, lp: 3200 }), // a door hinge, slowly, somewhere
   slam: () => { noise(0, .5, 120, .7, .25, "lowpass"); tone(55, 0, .4, "sine", .15, 35); }, whisper: () => playBuf(synthBuf("whisper", 5, 2, fillWhisper), .035, { pan: Math.random() < .5 ? -.8 : .8, echo: .11, lp: 4200 }), // right by your ear, left or right
   // power cut: arc and sparks, the breaker, the transformer dying
   powerDown: () => playBuf(synthBuf("powercut", 3, 2.2, fillPowerCut), .5),
@@ -495,10 +508,10 @@ const sfx = {
   lift: () => { tone(988, 0, .5, "sine", .05); tone(784, .35, .7, "sine", .05); },
   pa: () => { tone(523, 0, .8, "sine", .05); tone(659, .2, .8, "sine", .05); tone(784, .4, 1, "sine", .05); }, // the announcement gong
   undead: () => playBuf(synthBuf("undead", 4, 2.6 + Math.random() * .6, fillUndead), .025, { pan: (Math.random() - .5) * 1.4, echo: .19 }), // something undead groans, sometimes bones clatter
-  thump: () => { for (let i = 0; i < 3; i++) { noise(i * .55, .2, 90, 1, .2, "lowpass"); tone(48, i * .55, .25, "sine", .12, 38); } }, // three blows behind a wall
-  moan: () => ghostVoice(190 + Math.random() * 60, 3.2, .05), // a long, wavering voice with nobody behind it
+  thump: () => { for (let i = 0; i < 3; i++) { noise(i * .55, .2, 90, 1, .23, "lowpass"); tone(48, i * .55, .25, "sine", .138, 38); } }, // three blows behind a wall
+  moan: () => ghostVoice(190 + Math.random() * 60, 3.2, .058), // a long, wavering voice with nobody behind it
   chime: () => { const n = [659, 622, 523, 494, 440]; for (let i = 0; i < 5; i++) tone(n[i] * (1 + (Math.random() - .5) * .02), i * .42, .9, "sine", .022); }, // a music box, out of tune, a little slower each time
-  breath: () => { noise(0, 1.1, 700, 1.5, .04); noise(1.3, 1.4, 500, 1.5, .03); }, // someone breathes. In, out. Close.
+  breath: () => playBuf(synthBuf("breath2", 3, 4.2, fillBreath), .05, { pan: (Math.random() - .5) * 1.2, lp: 2400 }), // rattling breath, close, very quiet
 };
 /* a voice with nothing behind it: two detuned sines, slow vibrato, swelling up and dying, with a short echo */
 function ghostVoice(f, dur, vol) {

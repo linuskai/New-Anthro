@@ -484,6 +484,18 @@ function updateTransports(dt) {
     }
   }
 }
+/* bedside monitors: the nearest one beeps with its patient's pulse (pitch = oxygen saturation), quieter with distance.
+   At night, now and then, one goes flat for a few seconds. Then it beeps again. Probably. */
+function monitorTick(dt) {
+  if (!level || !level.monitors || !level.monitors.length || mode !== "play") return;
+  let best = null, bd = 6.5; for (const m of level.monitors) { const d = Math.hypot(m.x - player.x, m.y - player.y); if (d < bd) { bd = d; best = m; } }
+  if (!best) return;
+  const vol = .03 * (1 - bd / 6.5) ** 1.5;
+  if (best.flat > 0) { best.flat -= dt; if (!best.flatOn) { best.flatOn = true; tone(best.f * .9, 0, best.flat, "sine", vol * .8); } if (best.flat <= 0) { best.flatOn = false; best.t = .8; } return; }
+  if ((best.t -= dt) <= 0) { best.t = 60 / best.hr * (1 + (Math.random() - .5) * .05); tone(best.f, 0, .085, "sine", vol); }
+  if (run.mode === "night" && run.hour >= 2 && bd < 4.5 && (level.flatT = (level.flatT ?? 90) - dt) <= 0) { level.flatT = 140 + Math.random() * 120; best.flat = 2.6 + Math.random();
+    setMsg(pick(["Der Monitor im Zimmer piept nicht mehr. Ein langer Ton. … Dann wieder: piep. Piep.", "Nulllinie. Drei Sekunden. Dann piept es weiter, als wäre nichts gewesen.", "Der Monitor zeigt kurz: HF 0. Der Patient schnarcht. Laut."]), 3.5, true); }
+}
 function updateHazards(dt) {
   for (const h of level.hazards) {
     h.cd = Math.max(0, h.cd - dt);
@@ -707,7 +719,7 @@ function updateStorm(dt) {
   if (boltT > 0) { boltT -= dt; if (boltT <= 0 && !level.bolt2) { level.bolt2 = true; applyEnv(true); setTimeout(() => { boltT = .1; applyEnv(true); }, 90 + Math.random() * 120); } else if (boltT <= 0) applyEnv(true); return; }
   if ((nextBolt -= dt) > 0) return;
   const d = windowInView(); if (!d) { nextBolt = 1; return; } // only when you look outside
-  nextBolt = 80 + Math.random() * 90; boltT = .14; level.bolt2 = false; if (level.boltCv) redrawBolt(level); applyEnv && applyEnv(true);
+  nextBolt = 45 + Math.random() * 55; boltT = .14; level.bolt2 = false; if (level.boltCv) redrawBolt(level); applyEnv && applyEnv(true);
   const far = .7 + Math.random() * 1.5; setTimeout(() => sfx.thunder(far < 1.4), far * 1000); // the closer the storm, the sooner and the sharper
 }
 
@@ -723,7 +735,7 @@ function update(dt) {
   if (nerdLure) { nerdLure.t -= dt; if (nerdLure.t <= 0) { if (nerdLure.mesh) level.group.remove(nerdLure.mesh); nerdLure = null; for (const e of level.enemies) if (e.state === "nerd") e.state = "idle"; } }
   updatePlayer(dt);
   for (const p of level.papers) if (!p.taken && Math.hypot(player.x - p.x, player.y - p.y) < .24) pickupPaper(p);
-  updateHazards(dt); updateTransports(dt);
+  updateHazards(dt); updateTransports(dt); monitorTick(dt);
   if (mode !== "play") return;
   if (run.mode === "night") { updateNight(dt); if (mode !== "play") return; }
   updateHorde(dt);
@@ -738,7 +750,7 @@ function update(dt) {
   if ((L.blackouts || run.nightBlackouts) && !run.flags.has("power")) {
     if (blackout > 0) { blackout -= dt; if (blackout <= 0) setMsg("Licht ist wieder da. Sowas wie Licht.", 2); }
     else { run.nextBlackout -= dt; if (run.nextBlackout <= 0) { blackout = 9 + Math.random() * 4; run.nextBlackout = 50 + Math.random() * 30; sfx.powerDown(); setMsg("Stromausfall.", 3, true); } }
-    if (Math.random() < dt * .022) (Math.random() < .5 ? sfx.creak : sfx.slam)();
+    if (Math.random() < dt * .012) (Math.random() < .3 ? sfx.creak : sfx.slam)();
   } else if (blackout > 0) blackout -= dt;
   const inDark = level.dark[Math.floor(player.y) * GW + Math.floor(player.x)] && !currentEnv().dark;
   zoneMsgT -= dt;
