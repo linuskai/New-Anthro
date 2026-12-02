@@ -220,10 +220,119 @@ function ambienceTick(dt) {
   if (k === "thump" && Math.random() < .4) setMsg(pick(["Drei Schläge. Hinter der Wand. Dahinter ist nur der Schacht.", "Jemand klopft. Von innen. Im Wäscheschacht."]), 3, true);
 }
 
+
+// ---------- 5. the TVs ----------
+/* old TVs high on the wall: the waiting hall and a couple of rooms. Snow and a hiss. Now and then, while you watch:
+   an eye that follows you, or a line meant for you. Then snow again, as if nothing happened. */
+const TV_LINES = ["ICH SEHE DICH", "DU ENTKOMMST NIE", "FÜR IMMER\nWOCHENENDDIENSTE", "DEIN DIENSTPLAN: ∞", "WARTEZEIT:\nEWIG", "FEIERABEND\nABGESAGT", "NUMMER 000\nBITTE ZU ZIMMER 13", "DREH DICH UM", "WIR HABEN DICH\nEINGETRAGEN", "07:30 KOMMT NIE"];
+let tvNoise = null;
+function tvNoiseFrames() {
+  if (tvNoise) return tvNoise; tvNoise = [];
+  for (let f = 0; f < 4; f++) { const c = document.createElement("canvas"); c.width = 128; c.height = 80; const g = c.getContext("2d"), im = g.createImageData(128, 80);
+    for (let i = 0; i < im.data.length; i += 4) { const v = Math.random() * 200 | 0; im.data[i] = v; im.data[i + 1] = v; im.data[i + 2] = v + 12; im.data[i + 3] = 255; }
+    g.putImageData(im, 0, 0); tvNoise.push(c); }
+  return tvNoise;
+}
+function tvModel() {
+  const g = new THREE.Group(); dyn(g);
+  g.add(at(boxMesh(1.34, .86, .32, 0x1b1d1f), 0, 0, -.16)); g.add(at(boxMesh(.22, .5, .12, 0x2a2c2e), 0, .45, -.25)); // body and wall arm
+  const cv = document.createElement("canvas"); cv.width = 256; cv.height = 160;
+  const tex = new THREE.CanvasTexture(cv);
+  const scr = new THREE.Mesh(GEO.plane, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, fog: false })); scr.scale.set(1.18, .72, 1); scr.position.z = .005; g.add(scr);
+  const glow = sprite(glowTex("rgba(170,190,255,1)"), 2.4, 1.7); glow.material = glow.material.clone(); glow.material.blending = THREE.AdditiveBlending; glow.material.depthWrite = false; glow.material.opacity = .25; glow.position.z = .15; g.add(glow);
+  return { g, cv, ctx: cv.getContext("2d"), tex, glow };
+}
+function drawTV(tv, time) {
+  const g = tv.ctx, w = tv.cv.width, h = tv.cv.height, N = tvNoiseFrames();
+  g.drawImage(N[(Math.random() * N.length) | 0], 0, 0, w, h);
+  if (tv.show > 0 && !(tv.show < .35 || Math.random() < .12)) { // the picture breaks through, flickering
+    g.fillStyle = "rgba(6,4,4,.82)"; g.fillRect(0, 0, w, h);
+    if (tv.line === "ICH SEHE DICH") { // an eye, burning, the slit follows you
+      const cx = w / 2, cy = h * .42, rx = 70, ry = 34; g.save(); g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); g.clip();
+      const gr = g.createRadialGradient(cx, cy, 4, cx, cy, rx); gr.addColorStop(0, "#fff2a0"); gr.addColorStop(.35, "#ff9a1a"); gr.addColorStop(.8, "#c2260a"); gr.addColorStop(1, "#300"); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 16; i++) { g.strokeStyle = `rgba(80,10,0,${.3 + Math.random() * .3})`; g.lineWidth = 1.5; g.beginPath(); const a = i / 16 * 6.28 + time * .3; g.moveTo(cx + Math.cos(a) * 12, cy + Math.sin(a) * 6); g.lineTo(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry); g.stroke(); }
+      const px = cx + Math.max(-1, Math.min(1, tv.look || 0)) * 30; g.fillStyle = "#000"; g.beginPath(); g.ellipse(px, cy, 6 + Math.sin(time * 3) * 1.5, ry - 4, 0, 0, 7); g.fill(); g.restore();
+      g.shadowColor = "#ff5a1a"; g.shadowBlur = 18; g.strokeStyle = "#ffb04a"; g.lineWidth = 2; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); g.stroke(); g.shadowBlur = 0;
+      g.fillStyle = "#ff6a3a"; g.font = "900 22px sans-serif"; g.textAlign = "center"; g.fillText("ICH SEHE DICH", w / 2, h - 18);
+    } else {
+      const lines = tv.line.split("\n"); g.fillStyle = Math.random() < .5 ? "#ff3a2a" : "#ffffff"; g.font = `900 ${lines.length > 1 ? 26 : 30}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+      lines.forEach((l, i) => g.fillText(l, w / 2 + (Math.random() - .5) * 4, h / 2 + (i - (lines.length - 1) / 2) * 32));
+    }
+  }
+  for (let y = 0; y < h; y += 3) { g.fillStyle = "rgba(0,0,0,.18)"; g.fillRect(0, y, w, 1); } // scan lines
+  const roll = (time * 40) % h; g.fillStyle = "rgba(255,255,255,.07)"; g.fillRect(0, roll, w, 10);
+  tv.tex.needsUpdate = true;
+}
+function placeTVs() {
+  if (!level || level.tvs) return; level.tvs = [];
+  const spots = [];
+  for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) {
+    if (cell(x, y) !== ".") continue;
+    for (const [dx, dy] of DIRS) if (cell(x + dx, y + dy) === "#" && cell(x - dx, y - dy) === "." && cell(x - 2 * dx, y - 2 * dy) === ".") spots.push([x, y, dx, dy]);
+  }
+  spots.sort(() => Math.random() - .5);
+  // first one where people wait (the waiting hall), then two more somewhere else
+  const W = level.watchers || [], nearWait = sp => W.some(w => Math.hypot(w.x - sp[0], w.y - sp[1]) < 5);
+  spots.sort((a, b) => (nearWait(b) ? 1 : 0) - (nearWait(a) ? 1 : 0));
+  for (const sp of spots) {
+    if (level.tvs.length >= 3) break;
+    if (level.tvs.some(t => Math.hypot(t.x - sp[0], t.y - sp[1]) < 9) || (level.handBoxes || []).some(b => Math.hypot(b.x - sp[0] - .5, b.y - sp[1] - .5) < 3)) continue;
+    const tv = tvModel(); tv.g.scale.setScalar(1.35); wallPlace(level, tv.g, sp[0], sp[1], sp[2], sp[3], 0, 2.25); tv.g.position.x -= sp[2] * .47; tv.g.position.z -= sp[3] * .47; tv.g.rotation.x = 0;
+    Object.assign(tv, { x: sp[0] + .5, y: sp[1] + .5, nx: -sp[2], ny: -sp[3], show: 0, line: "", next: 4 + Math.random() * 8, drawT: 0, off: 0 });
+    drawTV(tv, 0); level.tvs.push(tv);
+  }
+}
+function tvTick(dt, time) {
+  if (!level.tvs) placeTVs();
+  for (const tv of level.tvs) {
+    const p = tv.g.getWorldPosition(_v3.clone()), d = Math.hypot(tv.x - player.x, tv.y - player.y), vis = d < 15 && inView(p.x, p.y, p.z, tv.x, tv.y);
+    tv.glow.material.opacity = tv.off > 0 ? 0 : .18 + Math.random() * .12 + (tv.show > 0 ? .15 : 0);
+    if (tv.off > 0) { tv.off -= dt; if (tv.off <= 0) drawTV(tv, time); continue; }
+    if (tv.show > 0) { tv.show -= dt; if (tv.show <= 0 && Math.random() < .25) { tv.off = 1.5; tv.ctx.fillStyle = "#000"; tv.ctx.fillRect(0, 0, tv.cv.width, tv.cv.height); tv.tex.needsUpdate = true; } }
+    if (!vis) continue;
+    // which way to look: where you stand, seen from the screen
+    const rx = tv.ny, ry = -tv.nx; tv.look = ((player.x - tv.x) * rx + (player.y - tv.y) * ry) / Math.max(1.5, d) * 1.6;
+    if (d < 12 && (tv.next -= dt) <= 0 && tv.show <= 0) {
+      tv.next = 9 + Math.random() * 14; tv.line = pick(TV_LINES); tv.show = 2.4 + Math.random();
+      noise(0, .5, 2500, .5, .025); if (tv.line === "ICH SEHE DICH") tone(55, 0, 1.8, "sine", .06, 48);
+      if (d < 8 && Math.random() < .35) setMsg(pick(["Der Fernseher in der Ecke. War der eben schon an?", "Schnee auf dem Bildschirm. Und dazwischen: etwas, das dich meint.", "Niemand hat die Fernbedienung. Es gibt keine Fernbedienung."]), 3.2, true);
+    }
+    if ((tv.drawT -= dt) <= 0) { tv.drawT = .08; drawTV(tv, time); }
+    if (d < 6 && Math.random() < dt * .6) noise(0, .25, 3000, .4, .006); // the hiss
+  }
+}
+
+// ---------- 6. the wheelchair ----------
+/* an empty wheelchair in a corridor. Look away long enough and it stands somewhere else. Closer. Facing you. */
+function placeChair() {
+  if (!level || level.ghostChair !== undefined || typeof wheelchair !== "function") return;
+  level.ghostChair = null;
+  const c = []; for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) if (cell(x, y) === "." && Math.hypot(x - player.x, y - player.y) > 9) c.push([x, y]);
+  if (!c.length) return;
+  const [x, y] = pick(c), m = dyn(wheelchair()); m.position.set((x + .5) * S, 0, (y + .5) * S); m.rotation.y = Math.random() * 6.28; level.group.add(m);
+  level.ghostChair = { m, x: x + .5, y: y + .5, away: 0, seen: false, moved: false, cool: 20 };
+}
+function chairTick(dt) {
+  if (level.ghostChair === undefined) placeChair(); const c = level.ghostChair; if (!c) return;
+  const p = c.m.getWorldPosition(_v3.clone()); p.y = .7; const d = Math.hypot(c.x - player.x, c.y - player.y), vis = d < 14 && inView(p.x, p.y, p.z, c.x, c.y);
+  if (c.cool > 0) c.cool -= dt;
+  if (vis) { if (c.moved) { c.moved = false; tone(60, 0, .8, "sine", .05, 45); if (Math.random() < .6) setMsg(pick(["Der Rollstuhl. Stand der nicht eben woanders?", "Der leere Rollstuhl steht jetzt mitten im Flur. Er zeigt zu dir.", "Ein Rad dreht sich noch. Ganz langsam."]), 3.5, true); } c.seen = true; c.away = 0; return; }
+  if (!c.seen) return; c.away += dt;
+  if (c.away > 2.5 && c.cool <= 0 && d < 12 && run.hour >= 1) {
+    // roll it to a tile you cannot see, between you and where it was, facing you
+    const cand = []; for (let y = Math.max(1, Math.floor(player.y) - 7); y <= Math.min(GH - 2, Math.floor(player.y) + 7); y++) for (let x = Math.max(1, Math.floor(player.x) - 7); x <= Math.min(GW - 2, Math.floor(player.x) + 7); x++) {
+      if (cell(x, y) !== ".") continue; const dd = Math.hypot(x + .5 - player.x, y + .5 - player.y); if (dd < 3 || dd > Math.max(4, d - 1.5)) continue;
+      if (inView((x + .5) * S, .7, (y + .5) * S, x + .5, y + .5)) continue; cand.push([x, y]); }
+    if (cand.length) { const [x, y] = pick(cand); c.x = x + .5; c.y = y + .5; c.m.position.set(c.x * S, 0, c.y * S); c.m.rotation.y = Math.atan2(player.x - c.x, player.y - c.y) + Math.PI; c.moved = true; c.seen = false; c.cool = 25 + Math.random() * 20; if (d < 8) noise(0, .9, 400, 1.2, .02); }
+  }
+}
+
 // ---------- the clock for both ----------
 function creepTick(dt) {
   if (!run || run.mode !== "night" || !level || mode !== "play") return;
   handTick(dt, level.t || 0);
+  tvTick(dt, level.t || 0);
+  chairTick(dt);
   blinkTick(dt);
   ambienceTick(dt);
   if (peek && peek.lvl !== level) peek = null;

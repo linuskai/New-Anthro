@@ -51,6 +51,9 @@ button { font-family: inherit; }
   padding-top: calc(env(safe-area-inset-top, 0px) + 6px);
   padding-left: max(10px, env(safe-area-inset-left, 0px)); padding-right: max(10px, env(safe-area-inset-right, 0px));
   display: grid; gap: 6px; }
+#reaClock { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 236px); display: flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; background: rgba(120,14,10,.78); border: 1px solid rgba(255,120,100,.6); color: #fff; font: 800 15px/1 var(--display); letter-spacing: .04em; pointer-events: none; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+#reaClock small { font: 700 11px/1 var(--display); opacity: .85; } #reaClock.hurry { background: rgba(200,20,10,.9); animation: rcPulse .5s ease-in-out infinite alternate; } @keyframes rcPulse { to { transform: translateX(-50%) scale(1.08); } }
+body.land #reaClock { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 28px); }
 #compass { width: 100%; height: 26px; display: block; border-radius: 6px; background: rgba(11,21,19,.72); border: 1px solid #26332d; }
 .hud-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; }
 .hud-left { display: grid; gap: 6px; min-width: 0; }
@@ -1370,6 +1373,7 @@ body.land #paBanner { top: calc(46px + env(safe-area-inset-top, 0px)); }
 
   <div class="hud">
     <canvas id="compass" aria-label="Kompass mit Missionsziel"></canvas>
+    <div id="reaClock" hidden aria-live="off"><b>🚨</b><span class="rc-t">0:00</span><small class="rc-d"></small></div>
     <div class="hud-row">
       <div class="hud-left">
         <div class="pager" aria-live="polite">
@@ -1594,7 +1598,7 @@ body.land #paBanner { top: calc(46px + env(safe-area-inset-top, 0px)); }
         <p class="small" id="codeMsg" aria-live="polite"></p>
       </details>
       <details class="code-box ach-box" open><summary id="achHead">🏆 Erfolge</summary><ul class="ach-list" id="achList"></ul></details>
-      <a class="acct-admin" id="lnkAdmin" href="admin.html" target="_blank" rel="noopener" hidden>📊 Admin-Bereich: Statistik &amp; Vorschläge</a>
+      <a class="acct-admin" id="lnkAdmin" href="admin77" target="_blank" rel="noopener" hidden>📊 Admin-Bereich: Statistik &amp; Vorschläge</a>
       <button type="button" class="wl-link" id="btnLegal2">Datenschutz &amp; Impressum</button>
       <button type="button" class="wl-link" id="btnAcctClose">‹ Zurück</button>
     </div>

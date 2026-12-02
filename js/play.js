@@ -612,6 +612,14 @@ function updateCalls(dt) {
 }
 
 // ---------- REA ----------
+/* a small countdown for the resuscitation, out of the way: under the compass (landscape), above the bag (portrait) */
+function reaClockTick() {
+  const el = $("reaClock"), r = run && run.rea, on = !!(r && !r.done && !r.mandatory && mode === "play");
+  if (el.hidden === on) el.hidden = !on; if (!on) return;
+  const t = Math.max(0, Math.ceil(r.t)), m = Math.round(Math.hypot(r.x + .5 - player.x, r.y + .5 - player.y) * S);
+  const txt = Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); if (el.dataset.t !== txt) { el.dataset.t = txt; el.querySelector(".rc-t").textContent = "REA " + txt; }
+  el.querySelector(".rc-d").textContent = m + " m"; el.classList.toggle("hurry", t <= 20);
+}
 function clearRea() { if (run && run.rea && run.rea.mesh && level) level.group.remove(run.rea.mesh); if (run) run.rea = null; reaLight.intensity = 0; }
 function startRea(x, y, timeout, mandatory) {
   const g = new THREE.Group();
@@ -716,6 +724,7 @@ function update(dt) {
   const L = LEVELS[run.idx];
   if (run.reaScriptT != null) { run.reaScriptT -= dt; if (run.reaScriptT <= 0) { run.reaScriptT = null; startRea(level.reaSpot[0], level.reaSpot[1], 999, true); } }
   if (run.reaRandomT != null) { run.reaRandomT -= dt; if (run.reaRandomT <= 0) { run.reaRandomT = null; const t = randomReaTile(); if (t) startRea(t[0], t[1], 50, false); } }
+  reaClockTick();
   if (run.rea && !run.rea.mandatory && run.mode === "night") { run.rea.t -= dt; if (run.rea.t <= 0) { nightDeath(); return; } if (run.rea.t < 20 && (run.reaWarn = (run.reaWarn || 0) - dt) <= 0) { run.reaWarn = 5; setMsg("Noch " + Math.ceil(run.rea.t) + " Sekunden! Lauf!", 2.5, true); sfx.beep(); } }
   else if (run.rea && !run.rea.mandatory) { run.rea.t -= dt; if (run.rea.t <= 0) { clearRea(); run.reaFail = true; showToast("🫀", "#7b8a85", "Zu spät", "Jemand anderes war schneller. Trotzdem: schlechtes Gewissen.", pen({ nerves: 1 })); updateHud(); checkDeath(); } }
   if ((L.blackouts || run.nightBlackouts) && !run.flags.has("power")) {
