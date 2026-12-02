@@ -225,10 +225,12 @@ function blinkTick(dt) {
 // ---------- 4. what you hear in the dark ----------
 function ambienceTick(dt) {
   // the voice keeps its own clock (as often as before); everything else comes more rarely
-  if ((run.moanT = (run.moanT ?? 40) - dt) <= 0) { run.moanT = 50 + Math.random() * 40; sfx.moan(); if (Math.random() < .3) setMsg(pick(["Irgendwo singt jemand. Ohne Worte.", "Eine Stimme. Weit weg. Oder ganz nah.", "Das war der Wind. Hier gibt es keinen Wind."]), 3, true); }
+  if (run.hour !== run.chimeHour) { if (run.chimeHour != null && run.hour >= 1) { sfx.chime(); if (Math.random() < .5) setMsg(pick(["Eine Spieluhr. Jede volle Stunde. Auf der Kinderstation, die seit 2015 geschlossen ist.", "Die Spieluhr schlägt die Stunde. Etwas langsamer als letztes Mal."]), 3.5, true); } run.chimeHour = run.hour; } // the music box marks every full hour
+  if ((run.thumpT = (run.thumpT ?? 35) - dt) <= 0) { run.thumpT = 40 + Math.random() * 35; sfx.thump(); if (Math.random() < .35) setMsg(pick(["Drei Schläge. Hinter der Wand. Dahinter ist nur der Schacht.", "Jemand klopft. Von innen. Im Wäscheschacht."]), 3, true); }
+  if ((run.moanT = (run.moanT ?? 25) - dt) <= 0) { run.moanT = 35 + Math.random() * 30; sfx.moan(); if (Math.random() < .3) setMsg(pick(["Irgendwo singt jemand. Ohne Worte.", "Eine Stimme. Weit weg. Oder ganz nah.", "Das war der Wind. Hier gibt es keinen Wind."]), 3, true); }
   if ((run.ambT = (run.ambT ?? 30) - dt) > 0) return;
   run.ambT = 45 + Math.random() * 35;
-  const late = run.hour >= 3, k = pick(late ? ["undead", "thump", "chime", "breath", "undead"] : ["undead", "breath", "chime"]);
+  const late = run.hour >= 3, k = pick(late ? ["undead", "breath", "undead"] : ["undead", "breath"]);
   sfx[k] && sfx[k]();
   if (k === "moan" && Math.random() < .3) setMsg(pick(["Irgendwo singt jemand. Ohne Worte.", "Eine Stimme. Weit weg. Oder ganz nah.", "Das war der Wind. Hier gibt es keinen Wind."]), 3, true);
   if (k === "chime" && Math.random() < .4) setMsg(pick(["Eine Spieluhr. Auf der Kinderstation. Die seit 2015 geschlossen ist.", "Die Spieluhr spielt etwas langsamer als eben."]), 3, true);
@@ -258,40 +260,57 @@ function tvModel() {
   return { g, cv, ctx: cv.getContext("2d"), tex, glow };
 }
 /* the burning eye: a wreath of flames licking outwards, an almond of fire, veins, and a black slit that follows you */
-function drawEye(g, w, h, time, look) {
+function drawEye(g, w, h, time, look, age = 1, left = 9, tv = {}) {
   const cx = w / 2, cy = h * .44, rx = 64, ry = 30;
+  // it opens slowly, blinks once, and closes when it is done with you
+  const open = Math.min(1, age / .7) * Math.min(1, left / .5) * (Math.abs(age - 2.6) < .09 ? .08 : 1), pulse = 1 + Math.sin(time * 2.2) * .06;
   g.fillStyle = "#0a0302"; g.fillRect(0, 0, w, h);
-  const halo = g.createRadialGradient(cx, cy, 10, cx, cy, 120); halo.addColorStop(0, "rgba(255,120,20,.55)"); halo.addColorStop(.5, "rgba(160,30,0,.25)"); halo.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = halo; g.fillRect(0, 0, w, h);
-  // flames: tongues around the eye, each flickering at its own pace, drawn additively
+  const halo = g.createRadialGradient(cx, cy, 10, cx, cy, 120 * pulse); halo.addColorStop(0, `rgba(255,120,20,${.35 + .25 * open})`); halo.addColorStop(.5, "rgba(160,30,0,.25)"); halo.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = halo; g.fillRect(0, 0, w, h);
+  // flames: two layers of tongues, turbulent, licking upwards; embers drifting up
   g.save(); g.globalCompositeOperation = "lighter";
-  for (let i = 0; i < 46; i++) {
-    const a = i / 46 * Math.PI * 2 + Math.sin(time * .7 + i) * .05, ex = Math.cos(a), ey = Math.sin(a);
-    const len = 16 + 22 * (.5 + .5 * Math.sin(time * (5 + (i % 7)) + i * 2.3)) + (Math.random() * 8) + (ey < 0 ? 14 : 0); // taller above: fire rises
-    const bx = cx + ex * rx * .92, by = cy + ey * ry * .92, tx = bx + ex * len + Math.sin(time * 6 + i) * 4, ty = by + ey * len * .8 - len * .35;
-    const gr = g.createLinearGradient(bx, by, tx, ty); gr.addColorStop(0, "rgba(255,230,140,.75)"); gr.addColorStop(.4, "rgba(255,120,20,.55)"); gr.addColorStop(1, "rgba(120,10,0,0)");
-    g.fillStyle = gr; g.beginPath(); const nx = -ey * 6, ny = ex * 6; g.moveTo(bx + nx, by + ny); g.quadraticCurveTo((bx + tx) / 2 + nx * 1.5, (by + ty) / 2 + ny * 1.5, tx, ty); g.quadraticCurveTo((bx + tx) / 2 - nx * 1.5, (by + ty) / 2 - ny * 1.5, bx - nx, by - ny); g.fill();
+  for (const [n, sc, sp, al] of [[40, 1.25, 4, .45], [52, 1, 7, .7]]) for (let i = 0; i < n; i++) {
+    const a = i / n * Math.PI * 2 + Math.sin(time * .6 + i * 1.7) * .08, ex = Math.cos(a), ey = Math.sin(a);
+    const turb = Math.sin(time * (sp + (i % 5)) + i * 2.3) * .5 + Math.sin(time * (sp * 1.7) + i * 5.1) * .3 + .8;
+    const len = (14 + 20 * turb) * sc * (.55 + .45 * open) + (ey < 0 ? 16 * sc : 0);
+    const bx = cx + ex * rx * .9, by = cy + ey * ry * .9, sway = Math.sin(time * 5 + i) * 5 * sc, tx = bx + ex * len + sway, ty = by + ey * len * .7 - len * .45;
+    const gr = g.createLinearGradient(bx, by, tx, ty); gr.addColorStop(0, `rgba(255,235,150,${al})`); gr.addColorStop(.45, `rgba(255,120,20,${al * .7})`); gr.addColorStop(1, "rgba(120,10,0,0)");
+    g.fillStyle = gr; g.beginPath(); const nx = -ey * 6 * sc, ny = ex * 6 * sc; g.moveTo(bx + nx, by + ny); g.quadraticCurveTo((bx + tx) / 2 + nx * 1.6 + sway, (by + ty) / 2 + ny * 1.6, tx, ty); g.quadraticCurveTo((bx + tx) / 2 - nx * 1.6 + sway, (by + ty) / 2 - ny * 1.6, bx - nx, by - ny); g.fill();
   }
+  tv.embers = tv.embers || []; if (tv.embers.length < 24 && Math.random() < .6) tv.embers.push({ x: cx + (Math.random() - .5) * rx * 1.6, y: cy - ry * .5, v: 12 + Math.random() * 20, t: 0 });
+  for (const e of tv.embers) { e.t += .08; e.y -= e.v * .08; e.x += Math.sin(e.t * 4 + e.v) * .8; g.fillStyle = `rgba(255,${150 + (e.v * 3 | 0)},60,${Math.max(0, 1 - e.t / 1.6)})`; g.fillRect(e.x, e.y, 2, 2); }
+  tv.embers = tv.embers.filter(e => e.t < 1.6 && e.y > -4);
   g.restore();
-  // the eye itself
-  g.save(); g.beginPath(); g.moveTo(cx - rx, cy); g.quadraticCurveTo(cx, cy - ry * 2, cx + rx, cy); g.quadraticCurveTo(cx, cy + ry * 2, cx - rx, cy); g.closePath(); g.clip();
-  const ir = g.createRadialGradient(cx, cy, 3, cx, cy, rx); ir.addColorStop(0, "#fff6b0"); ir.addColorStop(.25, "#ffb02a"); ir.addColorStop(.6, "#e0400a"); ir.addColorStop(1, "#400800"); g.fillStyle = ir; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28 + time * .25; g.strokeStyle = `rgba(90,10,0,${.25 + .25 * Math.sin(time * 3 + i)})`; g.lineWidth = 1.4; g.beginPath(); g.moveTo(cx + Math.cos(a) * 10, cy + Math.sin(a) * 6); g.quadraticCurveTo(cx + Math.cos(a + .3) * 30, cy + Math.sin(a + .3) * 16, cx + Math.cos(a) * rx, cy + Math.sin(a) * ry); g.stroke(); }
-  const px = cx + Math.max(-1, Math.min(1, look)) * 26, pw = 5 + Math.sin(time * 2.4) * 1.5;
-  g.shadowColor = "#ff8a20"; g.shadowBlur = 10; g.fillStyle = "#000"; g.beginPath(); g.ellipse(px, cy, pw, ry * .95, 0, 0, 7); g.fill();
-  g.restore();
-  g.strokeStyle = "rgba(255,190,80,.9)"; g.lineWidth = 2; g.shadowColor = "#ff5a10"; g.shadowBlur = 14; g.beginPath(); g.moveTo(cx - rx, cy); g.quadraticCurveTo(cx, cy - ry * 2, cx + rx, cy); g.quadraticCurveTo(cx, cy + ry * 2, cx - rx, cy); g.stroke(); g.shadowBlur = 0;
-  g.fillStyle = "#ff7a3a"; g.font = "900 17px sans-serif"; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillText("DIE PATIENTEN SEHEN DICH", w / 2, h - 12, w * .9);
+  // the eye itself, opening between its lids
+  const ory = ry * open;
+  if (ory > .5) {
+    g.save(); g.beginPath(); g.moveTo(cx - rx, cy); g.quadraticCurveTo(cx, cy - ory * 2, cx + rx, cy); g.quadraticCurveTo(cx, cy + ory * 2, cx - rx, cy); g.closePath(); g.clip();
+    const ir = g.createRadialGradient(cx, cy, 3, cx, cy, rx * pulse); ir.addColorStop(0, "#fff6b0"); ir.addColorStop(.25, "#ffb02a"); ir.addColorStop(.6, "#e0400a"); ir.addColorStop(1, "#400800"); g.fillStyle = ir; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 28; i++) { const a = i / 28 * 6.28 + time * .3; g.strokeStyle = `rgba(90,10,0,${.25 + .25 * Math.sin(time * 3 + i)})`; g.lineWidth = 1.4; g.beginPath(); g.moveTo(cx + Math.cos(a) * 10, cy + Math.sin(a) * 6); g.quadraticCurveTo(cx + Math.cos(a + .35) * 30, cy + Math.sin(a + .35) * 16, cx + Math.cos(a) * rx, cy + Math.sin(a) * ry); g.stroke(); }
+    // the slit follows you, narrows when it fixes on you, widens when you move
+    const target = Math.max(-1, Math.min(1, look)); tv.px = (tv.px ?? target) + (target - (tv.px ?? target)) * .25; const moving = Math.abs(target - tv.px);
+    const px = cx + tv.px * 26, pw = 3.5 + moving * 14 + Math.sin(time * 2.4) * 1;
+    g.shadowColor = "#ff8a20"; g.shadowBlur = 12; g.fillStyle = "#000"; g.beginPath(); g.ellipse(px, cy, pw, ry * .95, 0, 0, 7); g.fill();
+    g.restore();
+    g.strokeStyle = "rgba(255,190,80,.9)"; g.lineWidth = 2; g.shadowColor = "#ff5a10"; g.shadowBlur = 14; g.beginPath(); g.moveTo(cx - rx, cy); g.quadraticCurveTo(cx, cy - ory * 2, cx + rx, cy); g.quadraticCurveTo(cx, cy + ory * 2, cx - rx, cy); g.stroke(); g.shadowBlur = 0;
+  }
+  g.fillStyle = `rgba(255,122,58,${Math.min(1, age / 1.2)})`; g.font = "900 17px sans-serif"; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillText("DIE PATIENTEN SEHEN DICH", w / 2, h - 12, w * .9);
 }
-/* a deep voice says it, through the phone's own speech: as low and slow as it goes, with a rumble under it. Not too often. */
-let eyeSpokenAt = -99;
+/* a deep voice says it: a recorded line (audio/eye_voice.mp3), played through the game's own audio so it also works in silent mode.
+   If the file cannot be loaded, the phone's speech output tries instead. Not too often. */
+let eyeSpokenAt = -99, eyeVoiceBuf = null, eyeVoiceLoading = false;
+function loadEyeVoice() {
+  if (eyeVoiceBuf || eyeVoiceLoading || !actx) return; eyeVoiceLoading = true;
+  fetch("audio/eye_voice.mp3").then(r => r.arrayBuffer()).then(b => new Promise((res, rej) => actx.decodeAudioData(b, res, rej))).then(buf => { eyeVoiceBuf = buf; }).catch(() => {}).finally(() => { eyeVoiceLoading = false; });
+}
 function speakDeep(text) {
-  const now = performance.now() / 1000; if (now - eyeSpokenAt < 22) return; eyeSpokenAt = now;
-  tone(38, 0, 2.6, "sawtooth", .035, 30); noise(0, 2.4, 70, .7, .12, "lowpass");
+  const now = performance.now() / 1000; if (now - eyeSpokenAt < 16) return; eyeSpokenAt = now;
+  tone(36, 0, 3.2, "sawtooth", .03, 28); noise(0, 3, 70, .7, .1, "lowpass");
+  if (eyeVoiceBuf) { playBuf(eyeVoiceBuf, .95, { delay: .15 }); return; }
+  loadEyeVoice();
   try {
     if (!settings.sound || !window.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined") return;
     const u = new SpeechSynthesisUtterance(text); u.lang = "de-DE"; u.pitch = 0; u.rate = .62; u.volume = Math.min(1, (settings.vol ?? .9) * .85);
-    const vs = speechSynthesis.getVoices().filter(v => /^de/i.test(v.lang)); const deep = vs.find(v => /markus|yannick|viktor|martin|hans|male|männ/i.test(v.name)) || vs[0]; if (deep) u.voice = deep;
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
+    const vs = speechSynthesis.getVoices().filter(v => /^de/i.test(v.lang)); if (vs[0]) u.voice = vs[0]; speechSynthesis.cancel(); speechSynthesis.speak(u);
   } catch (e) {}
 }
 function drawTV(tv, time) {
@@ -299,7 +318,7 @@ function drawTV(tv, time) {
   g.drawImage(N[(Math.random() * N.length) | 0], 0, 0, w, h);
   if (tv.show > 0 && !(tv.show < .3 || Math.random() < (tv.line === "ICH SEHE DICH" ? .06 : .22) || (tv.line !== "ICH SEHE DICH" && Math.sin(time * 31) < -.7))) { // flickering in and out (the eye holds steadier) // the picture breaks through, flickering
     g.fillStyle = "rgba(6,4,4,.82)"; g.fillRect(0, 0, w, h);
-    if (tv.line === "ICH SEHE DICH") { drawEye(g, w, h, time, tv.look || 0);
+    if (tv.line === "ICH SEHE DICH") { drawEye(g, w, h, time, tv.look || 0, tv.showLen - tv.show, tv.show, tv);
     } else {
       // the text always fits: the longest line decides the size, with a margin for the jitter
       const lines = tv.line.split("\n"); if (!tv.fit || tv.fitFor !== tv.line) { let fs = lines.length > 1 ? 28 : 32; g.font = `900 ${fs}px sans-serif`; while (fs > 12 && Math.max(...lines.map(l => g.measureText(l).width)) > w * .86) { fs--; g.font = `900 ${fs}px sans-serif`; } tv.fit = fs; tv.fitFor = tv.line; }
@@ -342,10 +361,10 @@ function tvTick(dt, time) {
     const rx = tv.ny, ry = -tv.nx; tv.look = ((player.x - tv.x) * rx + (player.y - tv.y) * ry) / Math.max(1.5, d) * 1.6;
     if (d < 12 && (tv.next -= dt) <= 0 && tv.show <= 0) { // while you look: one message after the other, with a moment of snow in between
       tv.next = .5 + Math.random() * .9; tv.line = pick(TV_LINES.filter(l => l !== tv.line)); tv.show = 2.4 + Math.random() * 1.2;
-      noise(0, .5, 2500, .5, .025); if (tv.line === "ICH SEHE DICH") { tv.show = Math.max(tv.show, 3.4); speakDeep("Die Patienten sehen dich."); }
+      noise(0, .5, 2500, .5, .025); if (tv.line === "ICH SEHE DICH") { tv.show = 6 + Math.random() * 1.5; speakDeep("Die Patienten sehen dich."); } tv.showLen = tv.show;
       if (d < 8 && Math.random() < .35) setMsg(pick(["Der Fernseher in der Ecke. War der eben schon an?", "Schnee auf dem Bildschirm. Und dazwischen: etwas, das dich meint.", "Niemand hat die Fernbedienung. Es gibt keine Fernbedienung."]), 3.2, true);
     }
-    if ((tv.drawT -= dt) <= 0) { tv.drawT = .08; drawTV(tv, time); }
+    if ((tv.drawT -= dt) <= 0) { tv.drawT = tv.show > 0 && tv.line === "ICH SEHE DICH" ? .05 : .08; drawTV(tv, time); }
     if (d < 6 && Math.random() < dt * .25) noise(0, .25, 3000, .4, .006); // the hiss
   }
 }
@@ -396,8 +415,8 @@ function placeOil() {
 // ---------- the clock for both ----------
 function creepTick(dt) {
   if (!run || run.mode !== "night" || !level || mode !== "play") return;
+  if (!eyeVoiceBuf) loadEyeVoice(); // ready before the first eye
   handTick(dt, level.t || 0);
-  if (!level.oil) placeOil();
   tvTick(dt, level.t || 0);
   chairTick(dt);
   blinkTick(dt);
