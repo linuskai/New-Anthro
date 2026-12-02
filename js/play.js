@@ -691,16 +691,23 @@ function updateScares(dt) {
     }
   }
 }
+/* a thunderstorm, rarely: the sky behind a window flashes white, twice, and a second or three later the thunder rolls in.
+   Only when you are looking out of a window. Otherwise it waits for you. */
+function windowInView() {
+  for (const w of level.windows) {
+    const wx = w.position.x / S, wy = w.position.z / S, d = Math.hypot(wx - player.x, wy - player.y); if (d > 12 || d < .3) continue;
+    const k = Math.min(.45, d) / d, tx = wx + (player.x - wx) * k, ty = wy + (player.y - wy) * k; // a step into the room, in front of the glass
+    if (inView(w.position.x, 1.75, w.position.z, tx, ty)) return d;
+  }
+  return 0;
+}
 function updateStorm(dt) {
   if (!currentEnv().storm || !level.windows.length) return;
-  if (boltT > 0) { boltT -= dt; if (boltT <= 0 && !level.bolt2) { level.bolt2 = true; boltT = .08; } return; }
-  nextBolt -= dt;
-  if (nextBolt <= 0) {
-    nextBolt = 25 + Math.random() * 30; boltT = .12; level.bolt2 = false;
-    const near = level.windows.some(w => Math.hypot(w.position.x / S - player.x, w.position.z / S - player.y) < 6);
-    if (near) flash("bolt");
-    setTimeout(() => sfx.thunder(), 700 + Math.random() * 900);
-  }
+  if (boltT > 0) { boltT -= dt; if (boltT <= 0 && !level.bolt2) { level.bolt2 = true; setTimeout(() => { boltT = .09; }, 90 + Math.random() * 120); } return; }
+  if ((nextBolt -= dt) > 0) return;
+  const d = windowInView(); if (!d) { nextBolt = 1; return; } // only when you look outside
+  nextBolt = 80 + Math.random() * 90; boltT = .1; level.bolt2 = false;
+  const far = 1 + Math.random() * 2.2; setTimeout(() => sfx.thunder(far < 1.8), far * 1000); // the closer the storm, the sooner and the sharper
 }
 
 // ---------- main update ----------
@@ -1061,7 +1068,8 @@ function updateHildegard(e, t, dt) {
   else e.wasSeen = false;
   // she notices you: right next to her, or your lamp in her face from further off. Hidden, invisible or safe: never.
   const unseeable = playerSafe() || player.hidden || player.busy > 0 || nightTruce();
-  if (!(e.hunt > 0) && !unseeable && seeLine && d < (lampVisible() ? 6 : 2.6)) hildeHunt(22, "Die Kerze dreht sich zu dir. Hildegard hat dich bemerkt. Schau sie an, dann bleibt sie stehen.");
+  if (!(e.hunt > 0) && !unseeable && seeLine && d < (lampVisible() ? 8 : 3.5)) hildeHunt(24, "Die Kerze dreht sich zu dir. Hildegard hat dich bemerkt. Schau sie an, dann bleibt sie stehen.");
+  else if (!(e.hunt > 0) && !unseeable && player.sprint && player.moveMag > 1 && d < 7) hildeHunt(18, "Schritte auf dem Flur. Laute. Deine. Hildegard hat sie gehört.");
   // what makes her forget
   if (e.hunt > 0) {
     if (player.noroT > 0) { hildeCalm(e, "Hildegard riecht Noro. Sie bekreuzigt sich und geht. Rückwärts."); e.stun = 4; }
@@ -1077,7 +1085,10 @@ function updateHildegard(e, t, dt) {
   if (lure && lure.t > 0) { gx = lure.x; gy = lure.y; } // the cake in the cafeteria: even Hildegard
   else if (e.hunt > 0 && !player.hidden) { gx = Math.floor(player.x); gy = Math.floor(player.y); }
   else { // her round: a far corner, then the next
-    if (!e.round || (Math.floor(e.x) === e.round[0] && Math.floor(e.y) === e.round[1]) || (e.roundT = (e.roundT || 0) - dt) <= 0) { e.round = [Math.floor(e.x), Math.floor(e.y)]; for (let k = 0; k < 40; k++) { const x = (Math.random() * GW) | 0, y = (Math.random() * grid.length) | 0; if (enemyPass(x, y) && grid[y][x] !== "_" && Math.hypot(x - e.x, y - e.y) > 6) { e.round = [x, y]; break; } } e.roundT = 25; }
+    if (!e.round || (Math.floor(e.x) === e.round[0] && Math.floor(e.y) === e.round[1]) || (e.roundT = (e.roundT || 0) - dt) <= 0) { e.round = [Math.floor(e.x), Math.floor(e.y)]; const towards = Math.random() < .55; // her round often leads past where you are
+      for (let k = 0; k < 60; k++) { const x = (Math.random() * GW) | 0, y = (Math.random() * grid.length) | 0; if (enemyPass(x, y) && grid[y][x] !== "_" && Math.hypot(x - e.x, y - e.y) > 6 && (!towards || Math.hypot(x - player.x, y - player.y) < 7)) { e.round = [x, y]; break; } } e.roundT = 25; }
+    if (!(e.hunt > 0) && d < 7 && !e.nearSaid && Math.random() < dt * .3) { e.nearSaid = true; setMsg(pick(["Ganz in der Nähe: „Kurven… abzeichnen…“", "Eine Kerze flackert um die Ecke. Hildegard ist auf ihrer Runde.", "Schlurfende Schritte. Nicht deine."]), 3, true); }
+    if (d > 10) e.nearSaid = false;
     [gx, gy] = e.round;
   }
   walkTo(e, gx, gy, sp, dt);

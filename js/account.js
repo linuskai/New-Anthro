@@ -38,6 +38,7 @@ function renderAcct() {
   const on = !!auth;
   if (on) $("acctMail").textContent = auth.email || "dein Konto";
   $("lnkAdmin").hidden = !(on && typeof OWNER_HASH !== "undefined" && auth.email && OWNER_HASH === hashMail(auth.email)); // only the owner sees the way to the stats page
+  if (!$("lnkAdmin").hidden && !renderAcct.marked) { renderAcct.marked = true; rpcAuth("hx_mark_owner_device", { p_token: token }).catch(() => {}); } // your own devices count as "you" in the stats, not as players
 
   $("acctTitle").textContent = on ? `Hallo, ${displayName()}` : "Du bist angemeldet";
   if (typeof refreshTitle === "function") refreshTitle();
