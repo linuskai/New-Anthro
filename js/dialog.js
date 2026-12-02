@@ -216,8 +216,8 @@ function duelGame(e, done) {
 // Three perfect pushes in a row: adrenaline. He has tricks, and he announces them a second early.
 function pushupGame(e, done) {
   const easy = settings.diff === "easy", name = (e && e.name) || "Der Orthopäde";
-  const st = { round: 1, wins: 0, losses: 0, b: 0, t: 0, pos: 0, dir: 1, speed: easy ? 1 : 1.25, zone: easy ? .24 : .19, zc: .5,
-    grip: 1, combo: 0, adren: 0, move: null, moveT: 0, warn: 0, nextMove: 3 + Math.random() * 2, shake: 0, over: false, pause: 1.6, parts: [], crowd: 0, face: 0 };
+  const st = { round: 1, wins: 0, losses: 0, b: 0, t: 0, pos: 0, dir: 1, speed: easy ? .9 : 1.05, zone: easy ? .32 : .27, zc: .5,
+    grip: 1, combo: 0, adren: 0, move: null, moveT: 0, warn: 0, nextMove: 3.5 + Math.random() * 2, shake: 0, over: false, pause: 1.6, parts: [], crowd: 0, face: 0 };
   const MOVES = [
     { k: "flex", warn: "💪 Er spannt den Bizeps an …", go: "BIZEPS-FLEX! Halt dagegen!", dur: 1.4 },
     { k: "shake", warn: "🥤 Er greift mit links nach dem Shake …", go: "Er trinkt! Jetzt zählt alles doppelt!", dur: 1.8 },
@@ -237,7 +237,7 @@ function pushupGame(e, done) {
     zoneEl = ov.querySelector(".aw-zone"), ptrEl = ov.querySelector(".aw-ptr"), gripEl = ov.querySelector(".aw-grip i"), comboEl = ov.querySelector(".aw-combo"), scoreEl = ov.querySelector(".aw-score");
   const say = t => { msgEl.textContent = t; };
   const call = (t, cls) => { callEl.textContent = t; callEl.className = "aw-call " + (cls || ""); callEl.hidden = false; callEl.style.animation = "none"; void callEl.offsetWidth; callEl.style.animation = ""; clearTimeout(call.t); call.t = setTimeout(() => { callEl.hidden = true; }, 1100); };
-  const score = () => { scoreEl.innerHTML = `RUNDE ${st.round} · <b class="me">${"●".repeat(st.wins)}${"○".repeat(2 - st.wins)}</b> DU · ER <b class="him">${"●".repeat(st.losses)}${"○".repeat(2 - st.losses)}</b>`; };
+  const score = () => { scoreEl.innerHTML = st.over ? "" : `<b class="me">DU</b> gegen <b class="him">${esc(name.toUpperCase().slice(0, 14))}</b> · 14 s`; };
   // the two faces, rendered from the game's own people
   const imgOf = sp => { const u = sp && typeof portraitFor === "function" ? portraitFor(sp) : null; if (!u) return null; const im = new Image(); im.src = u; return im; };
   const hisImg = imgOf(e && e.person && e.person.sp), myImg = imgOf(typeof PLAYER_SP !== "undefined" ? PLAYER_SP : null);
@@ -245,15 +245,15 @@ function pushupGame(e, done) {
   const push = ev => {
     if (ev) ev.preventDefault(); if (st.over || st.pause > 0) return;
     const d = Math.abs(st.pos - st.zc), inZone = d < st.zone / 2, dbl = st.move && (st.move.k === "shake" || st.move.k === "selfie") && st.moveT > 0 ? 2 : 1;
-    const weak = st.grip < .25 ? .45 : 1; st.grip = Math.max(0, st.grip - .11);
+    const weak = st.grip < .25 ? .6 : 1; st.grip = Math.max(0, st.grip - .09);
     if (inZone) {
       const perfect = d < st.zone * .2; st.combo = perfect ? st.combo + 1 : 0;
-      let p = (perfect ? .17 : .11) * dbl * weak;
+      let p = (perfect ? .25 : .17) * dbl * weak;
       if (st.combo >= 3) { st.combo = 0; st.adren = 1.6; p += .22; call("ADRENALIN!", "gold"); sfx.ding && sfx.ding(); }
       st.b += p; st.shake = perfect ? .3 : .15; st.face = .4; st.myPump = perfect ? 1 : .6; burst(320, 170, perfect ? 8 : 4, perfect ? "#ffe08a" : "#bfe7ff"); sfx.hit && sfx.hit();
       if (perfect) say(pick(["PERFEKT! Die Tischplatte knarzt.", "Volltreffer! Sein Grinsen rutscht weg.", "Perfekt! Irgendwo klatscht jemand."])); else if (dbl > 1) say("Doppelt! Er merkt es zu spät.");
-      st.zc = .18 + Math.random() * .64; st.zone = Math.max(easy ? .15 : .12, st.zone - .005);
-    } else { st.b -= .06; st.combo = 0; sfx.knock(); say(pick(["Verkrampft! Daneben.", "Zu früh. Er lacht mit dem ganzen Oberkörper.", "Daneben. Dein Arm macht ein Geräusch, das kein Arm machen sollte."])); }
+      st.zc = .18 + Math.random() * .64; st.zone = Math.max(easy ? .24 : .2, st.zone - .004);
+    } else { st.b -= .05; st.combo = 0; sfx.knock(); say(pick(["Verkrampft! Daneben.", "Zu früh. Er lacht mit dem ganzen Oberkörper.", "Daneben. Dein Arm macht ein Geräusch, das kein Arm machen sollte."])); }
     if (st.grip < .25) say("Griff weg! Kurz nicht drücken, Luft holen.");
   };
   ov.querySelector(".pu-btn").addEventListener("pointerdown", push);
@@ -262,7 +262,7 @@ function pushupGame(e, done) {
     if (won) st.wins++; else st.losses++; score(); st.pause = 2; st.move = null; st.warn = 0;
     call(won ? "RUNDE FÜR DICH!" : "RUNDE FÜR IHN", won ? "good" : "bad"); (won ? sfx.ding : sfx.knock)();
     say(won ? pick(["Sein Handrücken knallt auf den Tisch. Der Flur johlt.", "Gewonnen! Er schaut seinen Arm an wie einen Verräter."]) : pick(["Dein Handrücken liegt auf dem Tisch. Er küsst seinen Bizeps.", "Verloren. Er sagt „Lauch“. Ganz leise. Das ist schlimmer."]));
-    if (st.wins >= 2 || st.losses >= 2) return setTimeout(() => finish(st.wins >= 2), 1400);
+    if (st.wins >= 1 || st.losses >= 1) return setTimeout(() => finish(st.wins >= 1), 1400);
     setTimeout(() => { st.round++; st.b = 0; st.t = 0; st.grip = 1; st.zone = easy ? .24 : .19; st.speed += .12; st.nextMove = 2.5 + Math.random() * 2; score(); say(st.round === 3 ? "Entscheidungsrunde. Er zieht das Stirnband fester." : "Nächste Runde. Er schüttelt den Arm aus. Bedrohlich."); call("RUNDE " + st.round); }, 1500);
   }
   let last = performance.now();
@@ -273,16 +273,16 @@ function pushupGame(e, done) {
       st.t += dt;
       const roar = st.move && st.move.k === "roar" && st.moveT > 0;
       st.pos += st.dir * dt * st.speed * (roar ? 1.8 : 1); if (st.pos > 1) { st.pos = 1; st.dir = -1; } if (st.pos < 0) { st.pos = 0; st.dir = 1; }
-      st.grip = Math.min(1, st.grip + rdt * .32); // rest a moment and the grip comes back
+      st.grip = Math.min(1, st.grip + rdt * .45); // rest a moment and the grip comes back
       // his tricks: announced, then they happen
-      if (st.warn > 0) { st.warn -= rdt; if (st.warn <= 0) { st.moveT = st.move.dur; call(st.move.go, st.move.k === "flex" || st.move.k === "roar" ? "bad" : "gold"); if (st.move.k === "flex") { st.b -= .12; st.shake = .4; st.hisPump = 1.4; } if (st.move.k === "roar") tone(110, 0, .8, "sawtooth", .05, 70); } }
+      if (st.warn > 0) { st.warn -= rdt; if (st.warn <= 0) { st.moveT = st.move.dur; call(st.move.go, st.move.k === "flex" || st.move.k === "roar" ? "bad" : "gold"); if (st.move.k === "flex") { st.b -= .08; st.shake = .4; st.hisPump = 1.4; } if (st.move.k === "roar") tone(110, 0, .8, "sawtooth", .05, 70); } }
       else if (st.moveT > 0) { st.moveT -= rdt; if (st.moveT <= 0) st.move = null; }
-      else if ((st.nextMove -= rdt) <= 0) { st.move = pick(MOVES); st.warn = 1; st.nextMove = 3.5 + Math.random() * 2.5; say(st.move.warn); }
+      else if ((st.nextMove -= rdt) <= 0) { st.move = pick(MOVES); st.warn = 1; st.nextMove = 4 + Math.random() * 3; say(st.move.warn); }
       const resting = st.move && (st.move.k === "shake" || st.move.k === "selfie") && st.moveT > 0;
       const flexing = st.move && st.move.k === "flex" && st.moveT > 0;
-      if (!resting) st.b -= dt * (easy ? .075 : .1) * (1 + st.t / 25 + (st.round - 1) * .15) * (flexing ? 1.8 : 1);
+      if (!resting) st.b -= dt * (easy ? .05 : .065) * (1 + st.t / 30) * (flexing ? 1.6 : 1);
       if (st.adren > 0) { st.adren -= rdt; st.b += dt * .06; }
-      if (st.b >= 1) endRound(true); else if (st.b <= -1) endRound(false); else if (st.t > 24) endRound(st.b > 0);
+      if (st.b >= 1) endRound(true); else if (st.b <= -1) endRound(false); else if (st.t > 14) endRound(st.b >= 0); // short: after 14 seconds whoever leads wins, a draw goes to you
     }
     if (st.shake > 0) st.shake -= rdt; if (st.face > 0) st.face -= rdt;
     st.crowd += rdt;
@@ -378,7 +378,7 @@ function pushupGame(e, done) {
     const bx = W * .22, bw = W * .56; g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(bx, 54, bw, 12); g.fillStyle = st.b >= 0 ? "#1f9d55" : "#c0322a"; g.fillRect(Math.min(W / 2, W / 2 + st.b * bw / 2), 54, Math.abs(st.b) * bw / 2, 12); g.fillStyle = "#fff"; g.fillRect(W / 2 - 1, 50, 2, 20);
     if (st.warn > 0) { g.fillStyle = `rgba(255,224,138,${.5 + Math.sin(st.crowd * 20) * .3})`; g.font = "900 18px sans-serif"; g.fillText("⚠ GLEICH KOMMT WAS", W / 2, 100); }
   }
-  score(); say("Ellbogen auf den Tisch. Drei Runden. Wer zwei gewinnt, geht durch."); call("RUNDE 1");
+  score(); say("Ellbogen auf den Tisch. Drück, wenn der Zeiger im Grünen ist. Nicht wild draufhauen."); call("LOS!");
   requestAnimationFrame(loop);
   function finish(ok) {
     if (st.over) return; st.over = true; run.energy = Math.max(0, run.energy - (ok ? 8 : 15)); removeEventListener("keydown", key);

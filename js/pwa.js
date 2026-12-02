@@ -110,7 +110,7 @@ setTimeout(() => {
 }, 1600);
 
 // ---------- after an update: a small card "Neu in dieser Version" for players who have been here before ----------
-const NEWS = ["🕯️ Hildegard ist wieder präsenter: Ihre Runde führt oft an dir vorbei, sie hört dich rennen und sieht deine Lampe von weiter weg.", "🌩️ Gewitter: Selten, und nur wenn du aus dem Fenster schaust. Erst der Blitz, dann tief und rollend der Donner.", "🔊 Neue Töne: knarrende Tür, Flüstern am Ohr, Stromausfall und Strom an.", "📺 Die Grusel-Fernseher sind etwas kleiner, und ihr Text passt jetzt immer aufs Bild."];
+const NEWS = ["💪 Armdrücken: eine kurze Runde (höchstens 14 Sekunden), viel leichter. Timing gewinnt, wild Draufhauen nicht.", "🕯️ Hildegard: Ihre Runde führt oft an dir vorbei, sie hört dich rennen. Zweimal abgelehnt oder einen Auftrag verpasst? Dann hat sie einen Schlüssel fürs Dienstzimmer.", "🖼️ Grafik steht automatisch auf „Top“. Nur wenn dein Gerät es nicht schafft, geht es eine Stufe runter.", "🔊 Weniger Geräusche, dafür neue: Tür, Flüstern, Strom, Donner (nur am Fenster). Die Geisterstimme bleibt."];
 function showNews() {
   const seen = store.get("hospital-escape-news"); store.set("hospital-escape-news", GAME_VERSION);
   if (!seen || seen === GAME_VERSION || !store.get("hospital-escape-welcome") || mode !== "title") return;

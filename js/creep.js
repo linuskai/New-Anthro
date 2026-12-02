@@ -211,9 +211,11 @@ function blinkTick(dt) {
 
 // ---------- 4. what you hear in the dark ----------
 function ambienceTick(dt) {
-  if ((run.ambT = (run.ambT ?? 10) - dt) > 0) return;
-  run.ambT = 14 + Math.random() * 16;
-  const late = run.hour >= 3, k = pick(late ? ["boom", "pipes", "thump", "moan", "chime", "breath", "moan", "boom"] : ["boom", "pipes", "pipes", "breath", "chime", "moan"]);
+  // the voice keeps its own clock (as often as before); everything else comes more rarely
+  if ((run.moanT = (run.moanT ?? 40) - dt) <= 0) { run.moanT = 50 + Math.random() * 40; sfx.moan(); if (Math.random() < .3) setMsg(pick(["Irgendwo singt jemand. Ohne Worte.", "Eine Stimme. Weit weg. Oder ganz nah.", "Das war der Wind. Hier gibt es keinen Wind."]), 3, true); }
+  if ((run.ambT = (run.ambT ?? 30) - dt) > 0) return;
+  run.ambT = 45 + Math.random() * 35;
+  const late = run.hour >= 3, k = pick(late ? ["boom", "pipes", "thump", "chime", "breath"] : ["boom", "pipes", "breath", "chime"]);
   sfx[k] && sfx[k]();
   if (k === "moan" && Math.random() < .3) setMsg(pick(["Irgendwo singt jemand. Ohne Worte.", "Eine Stimme. Weit weg. Oder ganz nah.", "Das war der Wind. Hier gibt es keinen Wind."]), 3, true);
   if (k === "chime" && Math.random() < .4) setMsg(pick(["Eine Spieluhr. Auf der Kinderstation. Die seit 2015 geschlossen ist.", "Die Spieluhr spielt etwas langsamer als eben."]), 3, true);
@@ -300,7 +302,7 @@ function tvTick(dt, time) {
       if (d < 8 && Math.random() < .35) setMsg(pick(["Der Fernseher in der Ecke. War der eben schon an?", "Schnee auf dem Bildschirm. Und dazwischen: etwas, das dich meint.", "Niemand hat die Fernbedienung. Es gibt keine Fernbedienung."]), 3.2, true);
     }
     if ((tv.drawT -= dt) <= 0) { tv.drawT = .08; drawTV(tv, time); }
-    if (d < 6 && Math.random() < dt * .6) noise(0, .25, 3000, .4, .006); // the hiss
+    if (d < 6 && Math.random() < dt * .25) noise(0, .25, 3000, .4, .006); // the hiss
   }
 }
 

@@ -57,7 +57,8 @@ function distMap(sx, sy, pass = enemyPass) {
   }
   return d;
 }
-const bfsNextEnemy = (sx, sy, gx, gy) => { if (sx === gx && sy === gy) return null; const p = bfs(sx, sy, gx, gy, false, enemyPass); return p && p.length > 1 ? p[1] : null; };
+const keyPass = (x, y) => { const c = cell(x, y); if (c === "d" || c === ",") return !!doorAt(x, y); return !solidMove(c) && c !== "w"; }; // with a key: safe doors and the room behind them too
+const bfsNextEnemy = (sx, sy, gx, gy, pass = enemyPass) => { if (sx === gx && sy === gy) return null; const p = bfs(sx, sy, gx, gy, false, pass); return p && p.length > 1 ? p[1] : null; };
 
 // ---------- settings ----------
 const SET_KEY = "hospital-escape-3d-settings-v6";
@@ -75,17 +76,21 @@ const GFX_TIERS = {
   ultra: { id: "ultra", name: "Top", pr: 3, ts: 4, ts2: 2, cap: 2048, shadow: 2048, aniso: 16, detail: 3 },
 };
 const GFX_ORDER = ["low", "mid", "high", "ultra"];
+/* automatic means: always the best there is ("Top"). Only when the device clearly cannot (no WebGL, tiny graphics memory, very old hardware)
+   does it start lower; and after a crash one level lower (see below). Anything set by hand stays as set. */
 function guessTier() {
   try {
-    const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || navigator.maxTouchPoints > 1, mem = navigator.deviceMemory || 0, cores = navigator.hardwareConcurrency || 4, dpr = window.devicePixelRatio || 1;
-    if (!mobile) return cores >= 8 && (!mem || mem >= 8) ? "ultra" : cores >= 4 ? "high" : "mid";
-    if ((mem && mem <= 3) || cores <= 2) return "low";
-    if (mem && mem <= 4) return "mid";
-    return dpr >= 3 ? "high" : "mid"; // phones with a 3x screen are the recent, fast ones; whoever stutters is stepped down while playing
-  } catch (e) { return "mid"; }
+    const mem = navigator.deviceMemory || 0, cores = navigator.hardwareConcurrency || 4;
+    const c = document.createElement("canvas"), gl = c.getContext("webgl2") || c.getContext("webgl");
+    if (!gl) return "low";
+    const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 0; try { const ext = gl.getExtension("WEBGL_lose_context"); ext && ext.loseContext(); } catch (e) {}
+    if (maxTex < 2048 || (mem && mem <= 2) || cores <= 2) return "mid";
+    if (maxTex < 4096 || (mem && mem <= 3)) return "high";
+    return "ultra";
+  } catch (e) { return "high"; }
 }
 if (!GFX_TIERS[settings.gfx] && settings.gfx !== "auto") settings.gfx = "auto";
-if (!GFX_TIERS[settings.autoTier]) settings.autoTier = guessTier();
+if (!GFX_TIERS[settings.autoTier] || !settings.gfxTop) { settings.autoTier = guessTier(); settings.gfxTop = 1; } // once for everyone: automatic now starts at the top
 const gfxId = () => settings.gfx === "auto" ? settings.autoTier : settings.gfx;
 const IS_PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || navigator.maxTouchPoints > 1;
 /* on phones every level stays inside the graphics memory: at most 2x resolution, textures up to 1024 px, shadows up to 1024 px.
