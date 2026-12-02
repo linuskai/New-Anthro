@@ -270,7 +270,7 @@ function decorateRoom(lv, reg, theme, r) {
       else if (v < .55) wallPlace(lv, filingCabinet(), x, y, dx, dy, .6, 0, [.5, .6]);
       else if (v < .63) wallPlace(lv, corkBoard(), x, y, dx, dy, 0, 1.6);
       else if (v < .7) wallPlace(lv, funnyArt(Math.floor(r() * 99)), x, y, dx, dy, 0, 1.65);
-      else if (v < .8) { if (r() < .45) { const o = wallPlace(lv, livePlant(), x, y, dx, dy, -.8, 0); o.position.x -= dx * .28; o.position.z -= dy * .28; } }
+      else if (v < .8) { if (lv.r2() < .45) { const o = wallPlace(lv, livePlant(), x, y, dx, dy, -.8, 0); o.position.x -= dx * .28; o.position.z -= dy * .28; } }
       else if (v < .9) wallPlace(lv, chairRow(3, 0x8a6a4a), x, y, dx, dy, 0, 0, [1.5, .45]);
     } else if (kind === "radio") {
       if (v < .35) { const ws = workstation([xrayTex(), xrayTex()]); wallPlace(lv, ws, x, y, dx, dy, 0, 0, [1.6, .75]); }
@@ -283,7 +283,7 @@ function decorateRoom(lv, reg, theme, r) {
       else if (v < .7) wallPlace(lv, filingCabinet(), x, y, dx, dy, 0, 0, [.5, .6]);
       else if (v < .8) wallPlace(lv, plate(graffitiTex(pick(GRAFFITI)), 2.2, .55, true), x, y, dx, dy, 0, 1.5).position.add(new THREE.Vector3(-dx * .01, 0, -dy * .01));
     } else if (kind === "derma") {
-      if (v < .15) { const o = wallPlace(lv, livePlant(true), x, y, dx, dy, (r() - .5), 0); o.position.x -= dx * .32; o.position.z -= dy * .32; }
+      if (v < .25) { const al = r() - .5; if (lv.r2() < .6) { const o = wallPlace(lv, livePlant(true), x, y, dx, dy, al, 0); o.position.x -= dx * .32; o.position.z -= dy * .32; } }
       else if (v < .45) wallPlace(lv, towelRack(), x, y, dx, dy, 0, 1.4);
       else if (v < .6) { const sb = sideboard(1.2); sb.add(at(candles(), 0, .9, 0)); wallPlace(lv, sb, x, y, dx, dy, 0, 0, [1.2, .6]); }
       else if (v < .75) wallPlace(lv, framed(paintingTex(), .9, .65, 0xc9a77a), x, y, dx, dy, 0, 1.6);
@@ -303,7 +303,7 @@ function decorateSafeRoom(lv, reg, theme, r) {
   const tbl = grp(at(boxMesh(.8, .05, .5, 0x8a6a4a), 0, .42, 0), at(boxMesh(.7, .4, .4, 0x6a4a3a), 0, .2, 0)); tbl.add(at(mugModel("CHILL", true), .15, .45, 0)); tbl.add(at(paperStack(3), -.2, .45, 0));
   freePlace(lv, tbl, (x + .5) * S - dx * .4, (y + .5) * S - dy * .4, 0, .7);
   lv.group.add(at(mesh(GEO.ball, basic(0xffd890), .18), (x + .5) * S, WALL_H - .35, (y + .5) * S));
-  for (const [fx, fy, fdx, fdy] of wallFaces(reg.tiles)) if (!(fx === x && fy === y && fdx === dx && fdy === dy) && r() < .45) { const pl = r() < .28; const o = wallPlace(lv, pl ? livePlant() : framed(paintingTex(), .7, .5, 0x8a6a4a), fx, fy, fdx, fdy, (r() - .5) * 1.2, pl ? 0 : r() < .5 ? 1.45 : 1.6); if (pl) { o.position.x -= fdx * .28; o.position.z -= fdy * .28; } } // plants on the floor, pictures on the wall
+  for (const [fx, fy, fdx, fdy] of wallFaces(reg.tiles)) if (!(fx === x && fy === y && fdx === dx && fdy === dy) && r() < .45) { const pl0 = r() < .5, pl = pl0 && lv.r2() < .56; const o = wallPlace(lv, pl ? livePlant() : framed(paintingTex(), .7, .5, 0x8a6a4a), fx, fy, fdx, fdy, (r() - .5) * 1.2, pl ? 0 : (pl0 ? lv.r2() : r()) < .5 ? 1.45 : 1.6); if (pl) { o.position.x -= fdx * .28; o.position.z -= fdy * .28; } } // plants on the floor, pictures on the wall
   lv.props.push({ kind: "sofa", x: x + .5 - dx * .15, y: y + .5 - dy * .15, room: reg });
 }
 

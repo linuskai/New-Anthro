@@ -709,7 +709,8 @@ function updateScares(dt) {
    Only when you are looking out of a window. Otherwise it waits for you. */
 function windowInView() {
   for (const w of level.windows) {
-    const wx = w.position.x / S, wy = w.position.z / S, d = Math.hypot(wx - player.x, wy - player.y); if (d > 12 || d < .3) continue;
+    const wx = w.position.x / S, wy = w.position.z / S, d = Math.hypot(wx - player.x, wy - player.y); if (d > 4.5 || d < .3) continue; // close enough to look out
+    _v3.set(w.position.x, 1.75, w.position.z).project(camera); if (Math.abs(_v3.x) > .45 || Math.abs(_v3.y) > .6 || _v3.z > 1) continue; // and really looking at it, not just past it
     const k = Math.min(.45, d) / d, tx = wx + (player.x - wx) * k, ty = wy + (player.y - wy) * k; // a step into the room, in front of the glass
     if (inView(w.position.x, 1.75, w.position.z, tx, ty)) return d;
   }
@@ -721,8 +722,8 @@ function updateStorm(dt) {
   if (!level.stormInit) { level.stormInit = true; nextBolt = Math.min(nextBolt, 2 + Math.random() * 3); } // on every floor: the first bolt soon
   nextBolt -= dt;
   level.winLook = windowInView() ? (level.winLook || 0) + dt : 0; // look out of a window for a moment: the storm answers
-  if (level.winLook < 1.2 || nextBolt > 0) return;
-  level.winLook = 0; nextBolt = 8 + Math.random() * 6; boltT = .24; level.bolt2 = false; if (level.boltCv) redrawBolt(level); applyEnv && applyEnv(true);
+  if (level.winLook < 1.5 || nextBolt > 0) return;
+  level.winLook = 0; nextBolt = 16 + Math.random() * 10; boltT = .24; level.bolt2 = false; if (level.boltCv) redrawBolt(level); applyEnv && applyEnv(true);
   const far = .6 + Math.random() * 1.4; setTimeout(() => sfx.thunder(far < 1.4), far * 1000); // the closer the storm, the sooner and the sharper
 }
 

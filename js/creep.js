@@ -266,7 +266,7 @@ const eyeEase = t => t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3);
 const EYE_LOCK = 1.55; // seconds after the start: here it has found you (the voice comes now)
 function eyeOpenAt(age, left) {
   let o = age < .3 ? 0 : age < .6 ? .24 * eyeEase((age - .3) / .3) : age < .9 ? .24 + Math.sin(age * 55) * .03 : age < 1.3 ? .24 + .86 * eyeEase((age - .9) / .4) : 1.1 - .1 * Math.min(1, (age - 1.3) / .35);
-  for (const bt of [3.5, 7.1]) { const b = age - bt; if (b > 0 && b < .3) o *= b < .08 ? 1 - b / .08 * .96 : .04 + .96 * eyeEase((b - .08) / .22); } // real blinks: down fast, up slower
+  for (const bt of [3.5, 7.1]) { if (bt + 1 > age + left) continue; const b = age - bt; if (b > 0 && b < .3) o *= b < .08 ? 1 - b / .08 * .96 : .04 + .96 * eyeEase((b - .08) / .22); } // real blinks: down fast, up slower
   if (age > 4.1) o *= 1 - .32 * Math.min(1, (age - 4.1) / 1.2); // it narrows while it stares at you
   return Math.max(0, o * eyeEase(left / .6));
 }
@@ -334,28 +334,34 @@ function drawEye(g, w, h, time, look, age = 1, left = 9, tv = {}) {
   tv.tmpG.clearRect(0, 0, w, h); tv.tmpG.drawImage(g.canvas, 0, 0);
   for (let y = 0; y < cy - 6; y += 4) { const off = Math.sin(y * .23 + time * 11) * 1.8 * (1 - y / cy) * fire; if (Math.abs(off) > .3) g.drawImage(tv.tmp, 0, y, w, 4, off, y, w, 4); }
   if (Math.random() < .05) { const y = (Math.random() * (h - 30)) | 0, hh = 4 + ((Math.random() * 10) | 0); g.drawImage(tv.tmp, 0, y, w, hh, (Math.random() - .5) * 18, y, w, hh); }
-  // and then the two lines, letter by letter, in time with the voice
-  const L1 = "DIE PATIENTEN WERDEN DICH FINDEN", L2 = "DU KANNST DICH NICHT VERSTECKEN";
-  if (!tv.eyeFs) { let fs = 16; g.font = `900 ${fs}px sans-serif`; while (fs > 9 && Math.max(g.measureText(L1).width, g.measureText(L2).width) > w * .92) { fs--; g.font = `900 ${fs}px sans-serif`; } tv.eyeFs = fs; }
-  const n1 = Math.max(0, Math.min(L1.length, Math.floor((age - EYE_LOCK - .15) * 11))), n2 = Math.max(0, Math.min(L2.length, Math.floor((age - EYE_LOCK - 3.85) * 11)));
-  if (n1 > 0 && Math.random() > .06) {
+  // and then its words, letter by letter, in time with the voice. It has two sayings and takes turns.
+  const lines = EYE_LINES[tv.eyeLine || 0].screen, cps = (tv.eyeLine || 0) === 0 ? 9 : 11;
+  if (!tv.eyeFs) { let fs = 16; g.font = `900 ${fs}px sans-serif`; while (fs > 9 && Math.max(...EYE_LINES.flatMap(e => e.screen.map(l => g.measureText(l[0]).width))) > w * .92) { fs--; g.font = `900 ${fs}px sans-serif`; } tv.eyeFs = fs; }
+  const shown = lines.map(([txt, at]) => [txt, Math.max(0, Math.min(txt.length, Math.floor((age - EYE_LOCK - at) * cps)))]);
+  if (shown[0][1] > 0 && Math.random() > .06) {
     g.fillStyle = `rgba(255,${110 + 30 * beat | 0},58,${eyeEase(left / .5)})`; g.font = `900 ${tv.eyeFs}px sans-serif`; g.textAlign = "left"; g.textBaseline = "alphabetic";
     const jx = Math.random() < .1 ? (Math.random() - .5) * 6 : 0;
-    g.fillText(L1.slice(0, n1), w / 2 - g.measureText(L1).width / 2 + jx, h - 10 - tv.eyeFs * 1.25);
-    if (n2 > 0) g.fillText(L2.slice(0, n2), w / 2 - g.measureText(L2).width / 2 + jx, h - 10);
+    shown.forEach(([txt, n], i) => { if (n > 0) g.fillText(txt.slice(0, n), w / 2 - g.measureText(txt).width / 2 + jx, h - 10 - (shown.length - 1 - i) * tv.eyeFs * 1.25); });
   }
 }
-/* a deep voice says it: a recorded line (audio/eye_voice2.mp3), played through the game's own audio so it also works in silent mode.
-   If the file cannot be loaded, the phone's speech output tries instead. Not too often. */
-let eyeSpokenAt = -99, eyeLastAt = -99, eyeVoiceBuf = null, eyeVoiceLoading = false;
+/* a deep voice says it: two recorded lines (audio/eye_voice1.mp3, eye_voice2.mp3), taking turns, played through the game's own audio
+   so they also work in silent mode. If a file cannot be loaded, the phone's speech output tries instead. Not too often. */
+const EYE_LINES = [
+  { file: "audio/eye_voice1.mp3", vol: .8, show: 6.6, rumble: 3.2, text: "Die Patienten... sehen dich.", screen: [["DIE PATIENTEN SEHEN DICH", .15]] },
+  { file: "audio/eye_voice2.mp3", vol: .7, show: 9.4, rumble: 6.5, text: "Die Patienten werden dich finden. Du kannst dich nicht verstecken.", screen: [["DIE PATIENTEN WERDEN DICH FINDEN", .15], ["DU KANNST DICH NICHT VERSTECKEN", 3.85]] },
+];
+let eyeSpokenAt = -99, eyeLastAt = -99, eyeTurn = Math.random() < .5 ? 0 : 1;
+const eyeVoiceBufs = [], eyeVoiceLoading = [];
 function loadEyeVoice() {
-  if (eyeVoiceBuf || eyeVoiceLoading || !actx) return; eyeVoiceLoading = true;
-  fetch("audio/eye_voice2.mp3").then(r => r.arrayBuffer()).then(b => new Promise((res, rej) => actx.decodeAudioData(b, res, rej))).then(buf => { eyeVoiceBuf = buf; }).catch(() => {}).finally(() => { eyeVoiceLoading = false; });
+  if (!actx) return;
+  EYE_LINES.forEach((e, k) => { if (eyeVoiceBufs[k] || eyeVoiceLoading[k]) return; eyeVoiceLoading[k] = true;
+    fetch(e.file).then(r => r.arrayBuffer()).then(b => new Promise((res, rej) => actx.decodeAudioData(b, res, rej))).then(buf => { eyeVoiceBufs[k] = buf; }).catch(() => {}).finally(() => { eyeVoiceLoading[k] = false; }); });
 }
-function speakDeep(text) {
+function speakDeep(k = 0) {
   const now = performance.now() / 1000; if (now - eyeSpokenAt < 16) return; eyeSpokenAt = now;
-  tone(36, 0, 6.5, "sawtooth", .024, 28); noise(0, 6, 70, .7, .08, "lowpass");
-  if (eyeVoiceBuf) { playBuf(eyeVoiceBuf, .7, { delay: .15 }); return; }
+  const e = EYE_LINES[k] || EYE_LINES[0], text = e.text;
+  tone(36, 0, e.rumble, "sawtooth", .024, 28); noise(0, e.rumble - .3, 70, .7, .08, "lowpass");
+  if (eyeVoiceBufs[k]) { playBuf(eyeVoiceBufs[k], e.vol, { delay: .15 }); return; }
   loadEyeVoice();
   try {
     if (!settings.sound || !window.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined") return;
@@ -416,11 +422,11 @@ function tvTick(dt, time) {
       _v3.copy(p).project(camera); const centred = Math.abs(_v3.x) < .45 && Math.abs(_v3.y) < .6 && d < 9, now = performance.now() / 1000;
       const eye = centred && now - eyeLastAt > 45 && Math.random() < .35;
       tv.next = .5 + Math.random() * .9; tv.line = eye ? "ICH SEHE DICH" : pick(TV_LINES.filter(l => l !== tv.line && l !== "ICH SEHE DICH")); tv.show = 2.4 + Math.random() * 1.2;
-      if (eye) { eyeLastAt = now; tv.voicePending = true; }
-      noise(0, .5, 2500, .5, .025); if (tv.line === "ICH SEHE DICH") tv.show = 9.4 + Math.random() * .8; tv.showLen = tv.show; // the voice comes once the eye is open (below)
+      if (eye) { eyeLastAt = now; tv.voicePending = true; tv.eyeLine = eyeTurn; eyeTurn = 1 - eyeTurn; } // the two sayings take turns
+      noise(0, .5, 2500, .5, .025); if (tv.line === "ICH SEHE DICH") tv.show = EYE_LINES[tv.eyeLine || 0].show + Math.random() * .8; tv.showLen = tv.show; // the voice comes once the eye is open (below)
       if (d < 8 && Math.random() < .35) setMsg(pick(["Der Fernseher in der Ecke. War der eben schon an?", "Schnee auf dem Bildschirm. Und dazwischen: etwas, das dich meint.", "Niemand hat die Fernbedienung. Es gibt keine Fernbedienung."]), 3.2, true);
     }
-    if (tv.voicePending && tv.line === "ICH SEHE DICH" && tv.show > 0 && tv.showLen - tv.show > EYE_LOCK) { tv.voicePending = false; speakDeep("Die Patienten werden dich finden. Du kannst dich nicht verstecken."); } // first the eye opens, then it speaks
+    if (tv.voicePending && tv.line === "ICH SEHE DICH" && tv.show > 0 && tv.showLen - tv.show > EYE_LOCK) { tv.voicePending = false; speakDeep(tv.eyeLine || 0); } // first the eye opens, then it speaks
     if ((tv.drawT -= dt) <= 0) { tv.drawT = tv.show > 0 && tv.line === "ICH SEHE DICH" ? .05 : .08; drawTV(tv, time); }
     if (d < 6 && Math.random() < dt * .25) noise(0, .25, 3000, .4, .006); // the hiss
   }
@@ -472,7 +478,7 @@ function placeOil() {
 // ---------- the clock for both ----------
 function creepTick(dt) {
   if (!run || run.mode !== "night" || !level || mode !== "play") return;
-  if (!eyeVoiceBuf) loadEyeVoice(); // ready before the first eye
+  if (!eyeVoiceBufs[0] || !eyeVoiceBufs[1]) loadEyeVoice(); // ready before the first eye
   handTick(dt, level.t || 0);
   tvTick(dt, level.t || 0);
   chairTick(dt);
