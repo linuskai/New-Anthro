@@ -717,12 +717,13 @@ function windowInView() {
 }
 function updateStorm(dt) {
   if (!currentEnv().storm || !level.windows.length) return;
-  if (boltT > 0) { boltT -= dt; if (boltT <= 0 && !level.bolt2) { level.bolt2 = true; applyEnv(true); setTimeout(() => { boltT = .1; applyEnv(true); }, 90 + Math.random() * 120); } else if (boltT <= 0) applyEnv(true); return; }
+  if (boltT > 0) { boltT -= dt; if (boltT <= 0 && !level.bolt2) { level.bolt2 = true; applyEnv(true); setTimeout(() => { boltT = .14; applyEnv(true); }, 90 + Math.random() * 120); } else if (boltT <= 0) applyEnv(true); return; }
+  if (!level.stormInit) { level.stormInit = true; nextBolt = Math.min(nextBolt, 2 + Math.random() * 3); } // on every floor: the first bolt soon
   nextBolt -= dt;
-  level.winLook = windowInView() ? (level.winLook || 0) + dt : 0; // look out of a window for two seconds: the storm answers
-  if (level.winLook < 2 || nextBolt > 0) return;
-  level.winLook = 0; nextBolt = 18 + Math.random() * 14; boltT = .14; level.bolt2 = false; if (level.boltCv) redrawBolt(level); applyEnv && applyEnv(true);
-  const far = .7 + Math.random() * 1.5; setTimeout(() => sfx.thunder(far < 1.4), far * 1000); // the closer the storm, the sooner and the sharper
+  level.winLook = windowInView() ? (level.winLook || 0) + dt : 0; // look out of a window for a moment: the storm answers
+  if (level.winLook < 1.2 || nextBolt > 0) return;
+  level.winLook = 0; nextBolt = 8 + Math.random() * 6; boltT = .24; level.bolt2 = false; if (level.boltCv) redrawBolt(level); applyEnv && applyEnv(true);
+  const far = .6 + Math.random() * 1.4; setTimeout(() => sfx.thunder(far < 1.4), far * 1000); // the closer the storm, the sooner and the sharper
 }
 
 // ---------- main update ----------
