@@ -240,7 +240,7 @@ function decorateRoom(lv, reg, theme, r) {
       else if (v < .55) wallPlace(lv, filingCabinet(), x, y, dx, dy, .6, 0, [.5, .6]);
       else if (v < .63) wallPlace(lv, corkBoard(), x, y, dx, dy, 0, 1.6);
       else if (v < .7) wallPlace(lv, funnyArt(Math.floor(r() * 99)), x, y, dx, dy, 0, 1.65);
-      else if (v < .8) wallPlace(lv, livePlant(), x, y, dx, dy, -.8, 0);
+      else if (v < .8) { const o = wallPlace(lv, livePlant(), x, y, dx, dy, -.8, 0); o.position.x -= dx * .28; o.position.z -= dy * .28; }
       else if (v < .9) wallPlace(lv, chairRow(3, 0x8a6a4a), x, y, dx, dy, 0, 0, [1.5, .45]);
     } else if (kind === "radio") {
       if (v < .35) { const ws = workstation([xrayTex(), xrayTex()]); wallPlace(lv, ws, x, y, dx, dy, 0, 0, [1.6, .75]); }
@@ -253,7 +253,7 @@ function decorateRoom(lv, reg, theme, r) {
       else if (v < .7) wallPlace(lv, filingCabinet(), x, y, dx, dy, 0, 0, [.5, .6]);
       else if (v < .8) wallPlace(lv, plate(graffitiTex(pick(GRAFFITI)), 2.2, .55, true), x, y, dx, dy, 0, 1.5).position.add(new THREE.Vector3(-dx * .01, 0, -dy * .01));
     } else if (kind === "derma") {
-      if (v < .25) wallPlace(lv, livePlant(true), x, y, dx, dy, (r() - .5), 0);
+      if (v < .25) { const o = wallPlace(lv, livePlant(true), x, y, dx, dy, (r() - .5), 0); o.position.x -= dx * .32; o.position.z -= dy * .32; }
       else if (v < .45) wallPlace(lv, towelRack(), x, y, dx, dy, 0, 1.4);
       else if (v < .6) { const sb = sideboard(1.2); sb.add(at(candles(), 0, .9, 0)); wallPlace(lv, sb, x, y, dx, dy, 0, 0, [1.2, .6]); }
       else if (v < .75) wallPlace(lv, framed(paintingTex(), .9, .65, 0xc9a77a), x, y, dx, dy, 0, 1.6);
@@ -273,7 +273,7 @@ function decorateSafeRoom(lv, reg, theme, r) {
   const tbl = grp(at(boxMesh(.8, .05, .5, 0x8a6a4a), 0, .42, 0), at(boxMesh(.7, .4, .4, 0x6a4a3a), 0, .2, 0)); tbl.add(at(mugModel("CHILL", true), .15, .45, 0)); tbl.add(at(paperStack(3), -.2, .45, 0));
   freePlace(lv, tbl, (x + .5) * S - dx * .4, (y + .5) * S - dy * .4, 0, .7);
   lv.group.add(at(mesh(GEO.ball, basic(0xffd890), .18), (x + .5) * S, WALL_H - .35, (y + .5) * S));
-  for (const [fx, fy, fdx, fdy] of wallFaces(reg.tiles)) if (!(fx === x && fy === y && fdx === dx && fdy === dy) && r() < .45) wallPlace(lv, r() < .5 ? livePlant() : framed(paintingTex(), .7, .5, 0x8a6a4a), fx, fy, fdx, fdy, (r() - .5) * 1.2, r() < .5 ? 0 : 1.6);
+  for (const [fx, fy, fdx, fdy] of wallFaces(reg.tiles)) if (!(fx === x && fy === y && fdx === dx && fdy === dy) && r() < .45) { const pl = r() < .5; const o = wallPlace(lv, pl ? livePlant() : framed(paintingTex(), .7, .5, 0x8a6a4a), fx, fy, fdx, fdy, (r() - .5) * 1.2, pl ? 0 : r() < .5 ? 1.45 : 1.6); if (pl) { o.position.x -= fdx * .28; o.position.z -= fdy * .28; } } // plants on the floor, pictures on the wall
   lv.props.push({ kind: "sofa", x: x + .5 - dx * .15, y: y + .5 - dy * .15, room: reg });
 }
 
@@ -537,6 +537,19 @@ const skylineTex = day => canvasTex(1024, 512, (g, w, h) => {
   }
   if (!day) { for (let i = 0; i < 40; i++) { g.fillStyle = "rgba(255,200,120,.9)"; g.fillRect(r() * w, h * .86 + r() * 20, 2, 2); } g.fillStyle = "rgba(255,40,40,.9)"; g.fillRect(w * .7, h * .2, 3, 3); }
 }, "skyline" + day);
+/* a new bolt for every strike: a jagged main channel from the top with a few branches, white core, blue glow */
+function redrawBolt(lv) {
+  const c = lv.boltCv; if (!c) return; const g = c.getContext("2d"), W = c.width, H = c.height; g.clearRect(0, 0, W, H);
+  const strike = (x, y, len, w, depth) => {
+    g.beginPath(); g.moveTo(x, y); const pts = [[x, y]];
+    for (let i = 0; i < len; i++) { x += (Math.random() - .5) * 38; y += 14 + Math.random() * 18; pts.push([x, y]); g.lineTo(x, y); if (y > H) break; }
+    g.shadowColor = "rgba(150,180,255,1)"; g.shadowBlur = 24; g.strokeStyle = "rgba(200,215,255,.9)"; g.lineWidth = w * 2.6; g.stroke();
+    g.shadowBlur = 0; g.strokeStyle = "#fff"; g.lineWidth = w; g.stroke();
+    if (depth < 2) for (const [bx, by] of pts) if (Math.random() < .12) strike(bx, by, 3 + (Math.random() * 6 | 0), w * .55, depth + 1);
+  };
+  strike(W * (.3 + Math.random() * .4), 0, 40, 3.2, 0);
+  if (lv.boltTex) lv.boltTex.needsUpdate = true;
+}
 function openWindow(lv, x, y, dx, dy, win, theme) {
   const wx = x + dx, wy = y + dy, key = wx + "," + wy;
   if (!isBorder(wx, wy) || !lv.wallIdx || !lv.wallIdx.has(key) || (lv.opened || (lv.opened = new Set())).has(key)) return;
@@ -562,6 +575,9 @@ function openWindow(lv, x, y, dx, dy, win, theme) {
   // the city, 9 m outside
   if (!lv.outsideMat) { lv.outsideMat = new THREE.MeshBasicMaterial({ map: skylineTex(theme === "derma"), fog: false, toneMapped: false }); lv.perMat.push(lv.outsideMat); }
   const sky = new THREE.Mesh(GEO.plane, lv.outsideMat); sky.scale.set(30, 15, 1); sky.position.set(0, 1.5, -9); g.add(sky);
+  // the lightning bolt: a jagged line in the sky, invisible until it strikes (see redrawBolt / applyEnv)
+  if (!lv.boltMat) { const c = document.createElement("canvas"); c.width = 256; c.height = 512; lv.boltCv = c; lv.boltTex = new THREE.CanvasTexture(c); lv.boltMat = new THREE.MeshBasicMaterial({ map: lv.boltTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }); lv.perMat.push(lv.boltMat); redrawBolt(lv); }
+  const bolt = new THREE.Mesh(GEO.plane, lv.boltMat); bolt.scale.set(5, 10, 1); bolt.position.set((Math.random() - .5) * 3, 3.2, -8.5); bolt.userData.dyn = true; g.add(bolt);
   if (win && win.children[0]) win.children[0].visible = false; // the old painted window
   g.position.set((x + .5) * S + dx * S / 2, 0, (y + .5) * S + dy * S / 2); g.rotation.y = Math.atan2(-dx, -dy);
   lv.group.add(g);

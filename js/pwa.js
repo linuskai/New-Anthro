@@ -110,7 +110,7 @@ setTimeout(() => {
 }, 1600);
 
 // ---------- after an update: a small card "Neu in dieser Version" for players who have been here before ----------
-const NEWS = ["🙂 Schönere Gesichter: Die Haare hängen nicht mehr bis in die Augen, kürzere Nasen, keine aufgeklebten Wangen, lange Haare rund statt als Brett.", "💀 Nachts stöhnt jetzt etwas Untotes, manchmal klappern Knochen. Die Geisterstimme bleibt.", "⚡ Stromausfall: Kurzschluss, Funken, der Trafo stirbt. 🚗 Feierabend: Der Motor springt an. 🚪 Leiseres, echteres Türknarren, leiseres Flüstern.", "📢 Neue Durchsagen. Das Controlling hat sie genehmigt. Leider.", "🎬 Die Intros zu den Missionen kommen wieder jedes Mal. Wer sie kennt: Überspringen."];
+const NEWS = ["🌩️ Gewitter: Wer nachts aus dem Fenster schaut, sieht manchmal einen echten Blitz. Der Himmel wird gleißend hell, dann rollt der Donner.", "🪴 Neue Topfpflanzen: Einblatt mit weißen Blüten, blühende Büsche, Gummibäume. Und keine schwebt mehr an der Wand.", "🤫 Flüstern und der Untote sind jetzt sehr leise."];
 function showNews() {
   const seen = store.get("hospital-escape-news"); store.set("hospital-escape-news", GAME_VERSION);
   if (!seen || seen === GAME_VERSION || !store.get("hospital-escape-welcome") || mode !== "title") return;
