@@ -110,7 +110,7 @@ setTimeout(() => {
 }, 1600);
 
 // ---------- after an update: a small card "Neu in dieser Version" for players who have been here before ----------
-const NEWS = ["👁️ Das Auge hat einen neuen Satz: „Die Patienten werden dich finden. Du kannst dich nicht verstecken.“ Gleiche Stimme, Text erscheint mit.", "🌩️ Gewitter: Kurz aus dem Fenster schauen reicht, der erste Blitz kommt gleich, danach alle paar Sekunden wieder. Der Donner rollt jetzt voll aus.", "👻 Die Geisterstimme kommt öfter.", "📺 Kein Fernseher mehr vor einem Fenster."];
+const NEWS = ["🪟 Alle Fenster sind wieder da, wo sie vorher waren.", "🌩️ Blitz und Donner nur noch, wenn du nah am Fenster stehst und wirklich hinausschaust. Danach ist eine Weile Ruhe.", "👁️ Das Auge sagt: „Die Patienten werden dich finden. Du kannst dich nicht verstecken.“"];
 function showNews() {
   const seen = store.get("hospital-escape-news"); store.set("hospital-escape-news", GAME_VERSION);
   if (!seen || seen === GAME_VERSION || !store.get("hospital-escape-welcome") || mode !== "title") return;
