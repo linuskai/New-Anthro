@@ -493,7 +493,7 @@ function updateHazards(dt) {
       if (h.active && d < .5 && h.cd <= 0 && player.inv <= 0) { h.cd = 1.5; player.stun = .7; flash("zap"); sfx.zap(); showToast("⚡", "#9fd8ff", "Stromschlag", "Kaputtes Kabel. Deine Haare stehen. Dein EKG auch.", pen({ energy: 20 })); makeNoise(5, .4); updateHud(); }
     } else if (h.kind === "o" && d < .55 && h.cd <= 0 && player.slip <= 0) {
       const [f] = moveInput();
-      if (Math.abs(f) > .6 && player.moveMag !== .5) { const fx = -Math.sin(player.yaw), fy = -Math.cos(player.yaw), sg = Math.sign(f); h.cd = 2.5; player.slip = .7; player.slipDir = [fx * sg, fy * sg]; sfx.slip(); setMsg("Rutschgefahr! Schleichen wäre klüger gewesen.", 2.5, true); run.energy = Math.max(0, run.energy - 5); makeNoise(4, .3); }
+      if (Math.abs(f) > .6 && player.moveMag !== .5) { const fx = -Math.sin(player.yaw), fy = -Math.cos(player.yaw), sg = Math.sign(f); h.cd = 2.5; player.slip = .7; player.slipDir = [fx * sg, fy * sg]; sfx.slip(); if (h.oil) { player.slip = 1.1; showToast("🛢️", "#c0322a", "Ausgerutscht · Öl", pick(["Öl. Auf Station. Der Hausmeister ölt nachts die quietschende Tür von Zi. 13. Die quietscht jetzt nicht mehr. Du schon.", "Du schlitterst drei Meter auf dem Rücken. Irgendwo applaudiert jemand. Langsam.", "Öl? Hoffentlich Öl. Du riechst lieber nicht dran.", "Ein eleganter Pirouetten-Sturz. Die Kamera im Flur hat alles aufgenommen. Für die Weihnachtsfeier."]), pen({ energy: 10 })); makeNoise(7, .5); updateHud(); checkDeath(); } else { setMsg("Rutschgefahr! Schleichen wäre klüger gewesen.", 2.5, true); run.energy = Math.max(0, run.energy - 5); makeNoise(4, .3); } }
     }
   }
   for (const h of level.hazards) {
@@ -737,7 +737,7 @@ function update(dt) {
   else if (run.rea && !run.rea.mandatory) { run.rea.t -= dt; if (run.rea.t <= 0) { clearRea(); run.reaFail = true; showToast("🫀", "#7b8a85", "Zu spät", "Jemand anderes war schneller. Trotzdem: schlechtes Gewissen.", pen({ nerves: 1 })); updateHud(); checkDeath(); } }
   if ((L.blackouts || run.nightBlackouts) && !run.flags.has("power")) {
     if (blackout > 0) { blackout -= dt; if (blackout <= 0) setMsg("Licht ist wieder da. Sowas wie Licht.", 2); }
-    else { run.nextBlackout -= dt; if (run.nextBlackout <= 0) { blackout = 5; run.nextBlackout = 50 + Math.random() * 30; sfx.powerDown(); setMsg("Stromausfall.", 3, true); } }
+    else { run.nextBlackout -= dt; if (run.nextBlackout <= 0) { blackout = 9 + Math.random() * 4; run.nextBlackout = 50 + Math.random() * 30; sfx.powerDown(); setMsg("Stromausfall.", 3, true); } }
     if (Math.random() < dt * .022) (Math.random() < .5 ? sfx.creak : sfx.slam)();
   } else if (blackout > 0) blackout -= dt;
   const inDark = level.dark[Math.floor(player.y) * GW + Math.floor(player.x)] && !currentEnv().dark;
