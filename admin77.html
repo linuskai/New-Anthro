@@ -39,10 +39,10 @@ input { border: 1px solid var(--line); background: var(--card); color: var(--ink
 <main>
   <section class="login" id="login">
     <b>Anmelden</b>
-    <span class="msg">Mit deiner E-Mail (Code per E-Mail) oder mit dem Admin-Schlüssel.</span>
+    <span class="msg">Mit deiner E-Mail: Code anfordern, Code eingeben. Bist du im Spiel auf diesem Gerät angemeldet, geht es sofort.</span>
     <div class="row"><input id="email" type="email" placeholder="E-Mail" autocomplete="email"><button id="btnSend">Code senden</button></div>
     <div class="row"><input id="code" inputmode="numeric" placeholder="Code aus der E-Mail" autocomplete="one-time-code"><button id="btnVerify" class="pri">Anmelden</button></div>
-    <div class="row"><input id="key" type="password" placeholder="Admin-Schlüssel" autocomplete="off"><button id="btnKey" class="pri">Öffnen</button></div>
+    <div class="row" hidden><input id="key" type="password" placeholder="Admin-Schlüssel" autocomplete="off"><button id="btnKey" class="pri">Öffnen</button></div>
     <span class="msg" id="msg"></span>
   </section>
   <section id="dash" hidden></section>

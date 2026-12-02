@@ -1,6 +1,6 @@
 /* Hospital Escape 3D · game data (levels, people, items, dialogue content). Shared globals, loaded before world/level/game. */
 /* the version. When it changes, change it in three places: here, <meta name="hx-build"> in index.html, and CACHE in sw.js */
-const HX_BUILD = "56";
+const HX_BUILD = "57";
 /* the home-screen app sometimes starts with an old page from a cache while the scripts are new (or the other way round):
    then buttons are missing and the game hangs at the start. Clear every cache and load fresh, at most twice per tab. */
 function hxHeal(why) {
@@ -514,7 +514,7 @@ const NIGHT_HOURS_ER = [
   ["22:00", "Übergabe", "Der Pager schickt dich durchs Haus: Schockraum, CT, Gips, Ausnüchterung. Regel 1: nicht gefunden werden. Regel 2: niemand stirbt. Bei Reanimationsalarm sofort los, dann lässt dich auch jeder in Ruhe."],
   ["23:00", "Wartehalle", "Die Wartenden sind eingeschlafen. Im Stehen. Mit roten Augen. Sie schlurfen Richtung Anmeldung."],
   ["00:00", "Geisterstunde", "Die Schiebetür öffnet sich von allein. Draußen ist niemand. Drinnen jetzt schon: Dr. Ewig aus dem Keller."],
-  ["01:00", "Triage nach Hildegard", "Am Ende der Wartehalle: eine Schwesternhaube. Sie sortiert nach Dringlichkeit. Sie bewegt sich nur, wenn du NICHT hinsiehst."],
+  ["01:00", "Triage nach Hildegard", "Am Ende der Wartehalle: eine Schwesternhaube. Sie sortiert nach Dringlichkeit. Sie macht ihre Runde. Wenn sie dich bemerkt, kommt sie. Aber nur, wenn du NICHT hinsiehst."],
   ["02:00", "Nachtstrom", "Das Haus schaltet in den Sparmodus. Der Schockraum geht aus. Die Monitore piepen trotzdem weiter."],
   ["03:00", "Besuch von draußen", "Familie Kowalski bringt Opa. „Er hat seit 2019 Rücken. Wir waren gerade in der Gegend.“ Alle sieben."],
   ["04:00", "RTW-Welle", "Drei Rettungswagen gleichzeitig. Keiner hat einen Patienten dabei. Nur Formulare. Die Wartehalle füllt sich trotzdem."],
@@ -552,7 +552,7 @@ const NIGHT_HOURS = [
   ["22:00", "Übergabe", "Der Pager schickt dich in die Zimmer. Regel 1: nicht gefunden werden. Regel 2: niemand stirbt. Bei Reanimationsalarm sofort los, dann lässt dich auch jeder in Ruhe."],
   ["23:00", "Schlafenszeit", "Die Patienten schlafen. Einige davon im Stehen. Auf dem Flur. Mit roten Augen."],
   ["00:00", "Geisterstunde", "Die Wanduhr schlägt zwölf. Sie hat keine Glocke. Dr. Ewig ist aus dem Keller hochgekommen."],
-  ["01:00", "Schwester Hildegard", "Am Ende des Flurs: eine Schwesternhaube. Sie bewegt sich nur, wenn du NICHT hinsiehst."],
+  ["01:00", "Schwester Hildegard", "Am Ende des Flurs: eine Schwesternhaube. Sie macht ihre Runde. Wenn sie dich bemerkt, kommt sie. Aber nur, wenn du NICHT hinsiehst."],
   ["02:00", "Nachtstrom", "Das Haus schaltet in den Sparmodus. Stromausfälle. Türen fallen von allein zu."],
   ["03:00", "Besuchszeit (inoffiziell)", "Familie Kowalski war „gerade in der Gegend“. Um drei Uhr nachts. Alle sieben."],
   ["04:00", "Die Notaufnahme ist voll", "Die ZNA schickt Pseudo-Notfälle hoch. „Nur zur Beobachtung.“"],

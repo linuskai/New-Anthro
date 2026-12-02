@@ -359,7 +359,8 @@ function noise(start, dur, freq, q, vol, type = "bandpass") {
     s.connect(f).connect(g).connect(master); s.start(t0); s.stop(t0 + dur + .05); } catch (e) {}
 }
 const sfx = {
-  hit: () => { const v = Math.floor(Math.random() * 3); noise(0, .18, 160 + v * 40, .9, .22, "lowpass"); tone(95 - v * 10, 0, .22, "sine", .14, 45); if (v === 2) noise(.02, .06, 1800, 2, .05); }, // a dull thud, three kinds pick: () => { tone(880, 0, .08, "triangle", .08); tone(1320, .08, .1, "triangle", .08); },
+  hit: () => { const v = Math.floor(Math.random() * 3); noise(0, .18, 160 + v * 40, .9, .22, "lowpass"); tone(95 - v * 10, 0, .22, "sine", .14, 45); if (v === 2) noise(.02, .06, 1800, 2, .05); }, // a dull thud, three kinds
+  pick: () => { tone(880, 0, .08, "triangle", .08); tone(1320, .08, .1, "triangle", .08); },
   paper: () => noise(0, .2, 3000, .8, .08), ring: () => { for (let i = 0; i < 6; i++) tone(i % 2 ? 1400 : 1750, i * .07, .06, "square", .035); },
   floor: () => { tone(660, 0, .1, "triangle", .08); tone(880, .1, .1, "triangle", .08); tone(1100, .2, .2, "triangle", .08); },
   step: () => noise(0, .05, 350, 1.2, .04), zap: () => { noise(0, .25, 4000, .5, .2, "highpass"); tone(60, 0, .25, "square", .08); },
@@ -373,6 +374,7 @@ const sfx = {
   sus: () => tone(620, 0, .18, "sine", .04, 760), spot: () => { const v = Math.random() < .5; noise(0, .35, v ? 900 : 1300, 3, .05); tone(v ? 147 : 165, 0, .5, "triangle", .06, v ? 196 : 220); tone(73, 0, .6, "sine", .08); }, // a sharp breath and a low swell, no beep
   thunder: () => { noise(0, 2.4, 90, .6, .3, "lowpass"); noise(.1, 1.2, 300, .8, .08); }, tick: () => tone(1500, 0, .025, "triangle", .025), beep: () => tone(880, 0, .09, "sine", .04), door: () => { noise(0, .14, 260, 1, .14, "lowpass"); tone(190, .02, .3, "sawtooth", .018, 120); },
   lift: () => { tone(988, 0, .5, "sine", .05); tone(784, .35, .7, "sine", .05); },
+  pa: () => { tone(523, 0, .8, "sine", .05); tone(659, .2, .8, "sine", .05); tone(784, .4, 1, "sine", .05); }, // the announcement gong
   boom: () => { noise(0, 2.8, 55, .7, .28, "lowpass"); tone(36, 0, 2.4, "sine", .16, 28); }, // something heavy, far below, in the basement
   pipes: () => { tone(62 + Math.random() * 10, 0, 2.6, "sawtooth", .025, 48); noise(.3, 2.2, 140, 2, .05, "lowpass"); for (let i = 0; i < 3; i++) noise(.6 + i * .5, .08, 900, 3, .03); }, // the pipes groan, then tick
   thump: () => { for (let i = 0; i < 3; i++) { noise(i * .55, .2, 90, 1, .2, "lowpass"); tone(48, i * .55, .25, "sine", .12, 38); } }, // three blows behind a wall

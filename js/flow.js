@@ -276,6 +276,18 @@ function openSettingsUi(fromTitle) {
   $("btnResume").firstElementChild.textContent = fromTitle ? "Fertig" : "Weiter";
   syncGfx(); $("gfxFps").textContent = fpsNow ? `Zuletzt gemessen: ${Math.round(fpsNow)} Bilder pro Sekunde · 3D-Auflösung ${renderer.domElement.width}×${renderer.domElement.height}` : "";
 }
+/* the sound library in the settings: every sound in the game, with where you hear it */
+const SND_LIB = [["Unterwegs", [["step", "👣", "Schritt", "Beim Laufen"], ["door", "🚪", "Tür", "Auf und zu"], ["creak", "🚪", "Knarrende Tür", "Nachts, ohne dass jemand drückt"], ["slam", "💥", "Tür knallt", "Irgendwo. Weit weg. Oder nicht."], ["lift", "🛗", "Aufzug", "Ding-dong, Etage erreicht"], ["pick", "🎒", "Aufheben", "Item eingepackt"], ["paper", "📄", "Papier", "Kurve, Befund, Zettel"], ["spray", "🧴", "Spray", "Desinfektion"], ["slip", "🍌", "Ausrutschen", "Gurke, Kortison, Wischwasser"], ["floor", "🧽", "Nasser Boden", "Frisch gewischt"]]],
+  ["Gefahr", [["sus", "❓", "Verdacht", "Jemand schaut misstrauisch"], ["spot", "😮‍💨", "Entdeckt", "Ein scharfer Atemzug und ein tiefes Anschwellen"], ["stinger", "🎻", "Schreck", "Wenn jemand plötzlich nah ist"], ["hit", "🥊", "Treffer", "Ein dumpfer Schlag, drei Varianten"], ["knock", "✊", "Daneben", "Fehlversuch, Klopfen"], ["alarm", "🚨", "Alarm", "Reanimation, Feuer"], ["cpr", "❤️", "Herzdruck", "Bei der Reanimation"]]],
+  ["Pager & Telefon", [["ring", "📞", "Anruf", "Das Krankenhaus will dich behalten"], ["beep", "📟", "Pager", "Neuer Auftrag"], ["tick", "⏱️", "Ticken", "Zeit läuft"], ["ding", "✅", "Erledigt", "Geschafft"], ["pa", "📢", "Durchsage", "Gong vor jeder Lautsprecherdurchsage"]]],
+  ["Technik", [["zap", "⚡", "Funken", "Strom, Defi, Sicherung"], ["power", "🔌", "Strom an", "Sicherung repariert"], ["powerDown", "🌑", "Stromausfall", "Licht weg"], ["thunder", "🌩️", "Donner", "Gewitter draußen"], ["car", "🚗", "Auto", "Feierabend!"], ["spa", "🧖", "Wellness", "Die Liege"]]],
+  ["Nachts", [["whisper", "🤫", "Flüstern", "Hat da jemand deinen Namen gesagt?"], ["boom", "🕳️", "Grollen", "Etwas Schweres, tief im Keller"], ["pipes", "🔧", "Rohre", "Sie stöhnen, dann ticken sie"], ["thump", "🧱", "Klopfen", "Drei Schläge hinter der Wand"], ["moan", "👻", "Stimme", "Eine Stimme ohne Körper"], ["chime", "🎶", "Spieluhr", "Verstimmt. Jedes Mal etwas langsamer."], ["breath", "🫁", "Atmen", "Ganz nah. Ein. Aus."]]]];
+function fillSndLib() {
+  const g = $("sndGrid"); if (!g || g.childElementCount) return;
+  g.innerHTML = SND_LIB.map(([h, list]) => `<h4>${esc(h)}</h4>` + list.filter(([k]) => typeof sfx[k] === "function").map(([k, i, n, d]) => `<button type="button" data-k="${k}"><i>${i}</i><b>${esc(n)}</b><small>${esc(d)}</small></button>`).join("")).join("");
+}
+$("sndLib").addEventListener("toggle", fillSndLib);
+$("sndGrid").addEventListener("click", e => { const b = e.target.closest("button[data-k]"); if (!b) return; initAudio(); try { sfx[b.dataset.k](); } catch (err) {} b.classList.add("play"); setTimeout(() => b.classList.remove("play"), 700); });
 $("setTabs").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; for (const x of $("setTabs").children) x.classList.toggle("on", x === b); for (const pn of document.querySelectorAll(".set-pane")) pn.classList.toggle("on", pn.dataset.p === b.dataset.p); });
 $("btnSettingsTitle").addEventListener("click", () => { if (mode !== "title") return; mode = "settings"; openSettingsUi(true); show("ovPause"); $("ovPause").scrollTop = 0; });
 onTap($("btnPause"), pause); $("btnResume").addEventListener("click", resume);
