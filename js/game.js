@@ -134,9 +134,9 @@ function updateNavi(dt) {
   naviTarget = targetOf(o);
   const nv = level.navi;
   const offline = LEVELS[run.idx].fogOfWar && !run.flags.has("power");
-  if (!naviTarget || !settings.navi || offline) { nv.count = 0; if (level.chev) level.chev.count = 0; return; }
+  if (!naviTarget || !settings.navi || offline) { nv.count = 0; if (level.chev) level.chev.count = 0; if (level.chevOut) level.chevOut.count = 0; return; }
   const path = bfs(Math.floor(player.x), Math.floor(player.y), Math.floor(naviTarget[0]), Math.floor(naviTarget[1]), true, playerPass);
-  if (!path) { nv.count = 0; if (level.chev) level.chev.count = 0; return; }
+  if (!path) { nv.count = 0; if (level.chev) level.chev.count = 0; if (level.chevOut) level.chevOut.count = 0; return; }
   // subtle floor arrows every ~1.8 m along the path (no more thick painted line)
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const pts = [[player.x, player.y]].concat(path.slice(1).map(([x, y]) => [x + .5, y + .5]));
@@ -144,10 +144,10 @@ function updateNavi(dt) {
   for (let i = 0; i < pts.length - 1 && c < 14; i++) {
     const [ax, ay] = pts[i], [bx, by] = pts[i + 1], len = Math.hypot(bx - ax, by - ay); if (len < .01) continue;
     const yaw = Math.atan2(bx - ax, by - ay); q.setFromAxisAngle(up, yaw + Math.PI);
-    while (next <= walked + len && c < 14) { const k = (next - walked) / len; pos.set((ax + (bx - ax) * k) * S, .02, (ay + (by - ay) * k) * S); m.compose(pos, q, sc); ch.setMatrixAt(c++, m); next += .85; }
+    while (next <= walked + len && c < 14) { const k = (next - walked) / len; pos.set((ax + (bx - ax) * k) * S, .02, (ay + (by - ay) * k) * S); m.compose(pos, q, sc); if (level.chevOut) level.chevOut.setMatrixAt(c, m); ch.setMatrixAt(c++, m); next += .85; }
     walked += len;
   }
-  nv.count = 0; nv.instanceMatrix.needsUpdate = true; if (ch) { ch.count = c; ch.instanceMatrix.needsUpdate = true; }
+  nv.count = 0; nv.instanceMatrix.needsUpdate = true; if (ch) { ch.count = c; ch.instanceMatrix.needsUpdate = true; } if (level.chevOut) { level.chevOut.count = c; level.chevOut.instanceMatrix.needsUpdate = true; }
 }
 
 // ---------- HUD ----------
@@ -481,7 +481,7 @@ const sfx = {
   step: () => noise(0, .05, 350, 1.2, .04), zap: () => { noise(0, .25, 4000, .5, .2, "highpass"); tone(60, 0, .25, "square", .08); },
   slip: () => tone(500, 0, .35, "sine", .07, 120), alarm: () => { for (let i = 0; i < 4; i++) { tone(960, i * .5, .22, "square", .05); tone(770, i * .5 + .25, .22, "square", .05); } },
   creak: () => playBuf(synthBuf("creak2", 4, 1.2 + Math.random() * .6, fillCreak), .065, { pan: (Math.random() - .5) * 1.2, lp: 3200 }), // a door hinge, slowly, somewhere
-  slam: () => { noise(0, .5, 120, .7, .25, "lowpass"); tone(55, 0, .4, "sine", .15, 35); }, whisper: () => playBuf(synthBuf("whisper", 5, 2, fillWhisper), .08, { pan: Math.random() < .5 ? -.8 : .8, echo: .11, lp: 4200 }), // right by your ear, left or right
+  slam: () => { noise(0, .5, 120, .7, .25, "lowpass"); tone(55, 0, .4, "sine", .15, 35); }, whisper: () => playBuf(synthBuf("whisper", 5, 2, fillWhisper), .035, { pan: Math.random() < .5 ? -.8 : .8, echo: .11, lp: 4200 }), // right by your ear, left or right
   // power cut: arc and sparks, the breaker, the transformer dying
   powerDown: () => playBuf(synthBuf("powercut", 3, 2.2, fillPowerCut), .5),
   cpr: () => tone(140, 0, .08, "sine", .12), knock: () => noise(0, .15, 200, 1, .15, "lowpass"), spray: () => noise(0, .6, 5000, .4, .12, "highpass"),
@@ -494,7 +494,7 @@ const sfx = {
   tick: () => tone(1500, 0, .025, "triangle", .025), beep: () => tone(880, 0, .09, "sine", .04), door: () => { noise(0, .14, 260, 1, .14, "lowpass"); tone(190, .02, .3, "sawtooth", .018, 120); },
   lift: () => { tone(988, 0, .5, "sine", .05); tone(784, .35, .7, "sine", .05); },
   pa: () => { tone(523, 0, .8, "sine", .05); tone(659, .2, .8, "sine", .05); tone(784, .4, 1, "sine", .05); }, // the announcement gong
-  undead: () => playBuf(synthBuf("undead", 4, 2.6 + Math.random() * .6, fillUndead), .06, { pan: (Math.random() - .5) * 1.4, echo: .19 }), // something undead groans, sometimes bones clatter
+  undead: () => playBuf(synthBuf("undead", 4, 2.6 + Math.random() * .6, fillUndead), .025, { pan: (Math.random() - .5) * 1.4, echo: .19 }), // something undead groans, sometimes bones clatter
   thump: () => { for (let i = 0; i < 3; i++) { noise(i * .55, .2, 90, 1, .2, "lowpass"); tone(48, i * .55, .25, "sine", .12, 38); } }, // three blows behind a wall
   moan: () => ghostVoice(190 + Math.random() * 60, 3.2, .05), // a long, wavering voice with nobody behind it
   chime: () => { const n = [659, 622, 523, 494, 440]; for (let i = 0; i < 5; i++) tone(n[i] * (1 + (Math.random() - .5) * .02), i * .42, .9, "sine", .022); }, // a music box, out of tune, a little slower each time
