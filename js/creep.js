@@ -80,7 +80,7 @@ function lightboxModel() {
   return { g, film, cv, ctx: cv.getContext("2d"), tex, glow };
 }
 function redrawFilm(b) { drawFilm(b.ctx, b.cv.width, b.cv.height, b); b.tex.needsUpdate = true; }
-/* put two lightboxes on walls in the night map, far from the start, on corridor or room walls with nothing in front */
+/* put four lightboxes on walls in the night map, far from the start, on corridor or room walls with nothing in front */
 function placeHandBoxes() {
   if (!level || level.handBoxes) return; level.handBoxes = [];
   const spots = [];
@@ -90,8 +90,8 @@ function placeHandBoxes() {
   }
   spots.sort(() => Math.random() - .5);
   for (const sp of spots) {
-    if (level.handBoxes.length >= 2) break;
-    if (level.handBoxes.some(b => Math.hypot(b.x - sp[0], b.y - sp[1]) < 10)) continue;
+    if (level.handBoxes.length >= 4) break;
+    if (level.handBoxes.some(b => Math.hypot(b.x - sp[0], b.y - sp[1]) < 7)) continue;
     const lb = lightboxModel(); lb.g.scale.setScalar(1.35); wallPlace(level, lb.g, sp[0], sp[1], sp[2], sp[3], 0, 1.7);
     lb.g.position.x -= sp[2] * .02; lb.g.position.z -= sp[3] * .02;
     const b = { ...lb, x: sp[0] + .5, y: sp[1] + .5, pose: 0, tilt: 0, scan: Math.random(), seen: false, away: 0, changed: false, flick: 0, wave: 0, waved: -99, moves: 0, drawT: 0 };
@@ -136,6 +136,11 @@ function findPeekSpot() {
     for (const [dx, dy] of DIRS) {
       const hx = x - dx, hy = y - dy; // the hidden tile, beside the visible one
       if (!enemyPass(hx, hy) || los(px, py, hx + .5, hy + .5)) continue;
+      // a real corner: on the side facing you, the hidden tile has a wall. Otherwise they would stand in the open.
+      const sx = Math.abs(dy) ? Math.sign(px - (hx + .5)) : 0, sy = Math.abs(dx) ? Math.sign(py - (hy + .5)) : 0;
+      if (!(sx || sy) || cell(hx + sx, hy + sy) !== "#" || cell(hx, hy) !== "." || cell(x, y) !== ".") continue;
+      // you look across the gap, not straight into it
+      const vx = hx + .5 - px, vy = hy + .5 - py, vl = Math.hypot(vx, vy); if (Math.abs(vx * dx + vy * dy) / vl > .6) continue;
       cand.push({ hx, hy, dx, dy });
     }
   }
@@ -143,15 +148,22 @@ function findPeekSpot() {
 }
 function startPeek() {
   const sp = findPeekSpot(); if (!sp) return false;
+  { const sx = Math.abs(sp.dy) ? Math.sign(player.x - (sp.hx + .5)) : 0, sy = Math.abs(sp.dx) ? Math.sign(player.y - (sp.hy + .5)) : 0, Cx = sp.hx + .5 + sp.dx * .5 + sx * .5, Cy = sp.hy + .5 + sp.dy * .5 + sy * .5, lx = Cx - player.x, ly = Cy - player.y, ll = Math.hypot(lx, ly) || 1; const al = Math.abs((sp.dx * -ly + sp.dy * lx) / ll); if (al < .25) return false; }
   const stand = true; // they only stand there, half behind the wall, and are gone when you look away
   const pv = new THREE.Group(); const per = makePerson({ ...TYPES.Q.spec(), pose: undefined, glowEyes: true, noShadow: true, lowDetail: true, mood: "tired" });
   pv.add(per.group);
   // feet at the edge of the hidden tile, towards the visible one
-  const bx = (sp.hx + .5 + sp.dx * .42) * S, bz = (sp.hy + .5 + sp.dy * .42) * S; pv.position.set(bx, 0, bz);
+  const bx = (sp.hx + .5) * S, bz = (sp.hy + .5) * S; pv.position.set(bx, 0, bz);
   per.group.rotation.y = Math.atan2(player.x * S - bx, player.y * S - bz);
   level.group.add(pv);
   const eyes = sprite(glowTex("rgba(255,40,20,1)"), .8, .32); eyes.material = eyes.material.clone(); eyes.material.blending = THREE.AdditiveBlending; eyes.material.depthWrite = false; eyes.material.fog = false; eyes.material.depthTest = true; eyes.material.opacity = 0; eyes.position.set(0, 1.62, .12); per.group.add(eyes);
-  peek = { lvl: level, pv, per, eyes, sp, t: 0, stand, axis: new THREE.Vector3(sp.dy, 0, -sp.dx).normalize(), lean: 0, seenT: 0, awayT: 0, out: false, max: stand ? .14 : .42, hold: stand ? 7 : 1.4 + Math.random() };
+  // the sight line from you past the wall corner: the body stays behind it, only half a head comes out
+  const sx = Math.abs(sp.dy) ? Math.sign(player.x - (sp.hx + .5)) : 0, sy = Math.abs(sp.dx) ? Math.sign(player.y - (sp.hy + .5)) : 0;
+  const Cx = sp.hx + .5 + sp.dx * .5 + sx * .5, Cy = sp.hy + .5 + sp.dy * .5 + sy * .5, lx = Cx - player.x, ly = Cy - player.y, ll = Math.hypot(lx, ly) || 1;
+  let nx = -ly / ll, ny = lx / ll; if (nx * sx + ny * sy > 0) { nx = -nx; ny = -ny; } // n points away from the wall, into the open
+  const base = (sp.hx + .5 - Cx) * nx + (sp.hy + .5 - Cy) * ny, along = sp.dx * nx + sp.dy * ny;
+  sp.off = Math.max(-.45, Math.min(.5, (-.03 - base) / along));
+  peek = { lvl: level, pv, per, eyes, sp, t: 0, stand, axis: new THREE.Vector3(sp.dy, 0, -sp.dx).normalize(), lean: 0, seenT: 0, awayT: 0, out: false, max: .12, hold: 2 + Math.random() * 1.5 };
   if (!stand) sfx.creak && sfx.creak();
   return true;
 }
@@ -164,15 +176,18 @@ function peekTick(dt) {
   // too close, or a rule-2 emergency: gone at once
   if (d < 1.7 || nightTruce()) { if (d < 1.7) { tone(90, 0, .3, "sine", .05, 40); setMsg(pick(["Da war jemand. Jetzt nicht mehr.", "Um die Ecke ist niemand. Nur ein warmer Fleck an der Wand."]), 3, true); } return endPeek(); }
   if (k.stand) {
-    k.lean = Math.min(k.max, k.lean + dt * .5);
+    // the head comes round the corner, looks, and slides back. Looked away: gone at once. You will never be sure.
+    if (!k.back) k.lean = Math.min(k.max, k.lean + dt * .45); else { k.lean -= dt * .35; if (k.lean <= 0) return endPeek(); }
     if (k.seenT > .3 && !k.said) { k.said = true; sfx.stinger && Math.random() < .5 && sfx.stinger(); }
-    if (k.awayT > .5 || k.t > k.hold) return endPeek(); // you looked away: gone. You will never be sure.
+    if (k.seenT > 1.1 || k.t > k.hold) k.back = true;
+    if (k.awayT > .4) return endPeek();
   } else {
     if (!k.out) { k.lean = Math.min(k.max, k.lean + dt * 1.1); if (k.lean >= k.max) { k.out = true; k.outT = 0; } }
     else { k.outT += dt; if (k.outT > k.hold || k.seenT > .9) { k.lean -= dt * 1.6; if (!k.whisper) { k.whisper = true; sfx.whisper && sfx.whisper(); } if (k.lean <= 0) return endPeek(); } }
   }
   k.pv.quaternion.setFromAxisAngle(k.axis, k.lean);
-  k.pv.position.set((k.sp.hx + .5 + k.sp.dx * (.42 + k.lean * .35)) * S, 0, (k.sp.hy + .5 + k.sp.dy * (.42 + k.lean * .35)) * S);
+  const o = k.sp.off != null ? k.sp.off : .42 + k.lean * .3;
+  k.pv.position.set((k.sp.hx + .5 + k.sp.dx * o) * S, 0, (k.sp.hy + .5 + k.sp.dy * o) * S);
   k.per.group.rotation.y = Math.atan2(player.x * S - k.pv.position.x, player.y * S - k.pv.position.z);
   k.eyes.material.opacity = Math.min(1, k.lean / k.max) * (.75 + Math.sin(k.t * 22) * .15);
 }

@@ -890,7 +890,9 @@ function newTask() {
     onDecline: () => {
       run.taskT = 36 + Math.random() * 18; run.nightDeclined = (run.nightDeclined || 0) + 1; run.declineRow = (run.declineRow || 0) + 1;
       if (run.declineRow >= 2) { // twice in a row: now somebody comes to fetch you in person
-        run.declineRow = 0; const h = spawnFar("N");
+        run.declineRow = 0;
+        if (hildeHunt(40)) { showToast("🕯️", "#e2483d", "Zweimal abgelehnt", "„Arzt nicht erreichbar.“ Schwester Hildegard hat es gehört. Sie kommt dich holen. Schau sie an, dann bleibt sie stehen. Oder versteck dich.", pen({ nerves: 1 })); sfx.stinger(); updateHud(); checkDeath(); return; }
+        const h = spawnFar("N");
         if (h) { h.hunter = true; h.huntT = 50; h.label.material.map = labelTex("NACHTSCHWESTER · SUCHT DICH", "#c0322a", "#fff"); h.label.material.needsUpdate = true; }
         showToast("🙅", "#e2483d", "Zweimal abgelehnt", "„Arzt nicht erreichbar.“ Die Nachtschwester kommt dich holen. Persönlich. Sie hat einen Schlüssel für jede Tür.", pen({ nerves: 1 })); sfx.stinger(); updateHud(); checkDeath(); return;
       }
@@ -1023,21 +1025,55 @@ function updateNight(dt) {
   if (Math.random() < dt * .25) { const z = level.enemies.find(e => e.type === "Q" && !e.gone && Math.hypot(e.x - player.x, e.y - player.y) < 7); if (z) { tone(90 + Math.random() * 30, 0, .9, "sawtooth", .018, 60); noise(0, .8, 300, 2, .03); } }
   if (run.zT != null) { run.zT -= dt; if (run.zT <= 0) { run.zT = 28; if (level.enemies.filter(e => e.type === "Z" && !e.done).length < 4) spawnFar("Z"); } }
 }
-/* Schwester Hildegard only moves while you are not looking at her (or the lights are out) */
+/* Schwester Hildegard only moves while you are not looking at her.
+   Normally she just does her round through the ward. She comes for YOU only when she has noticed you
+   (close by, or your lamp in her face), when you declined the pager twice in a row, or when she hears a decline.
+   What helps: look at her, a safe room, hiding, the clipboard, a coffee (she smells it and forgets you), Noro (she keeps away), a lure. */
+function hildeHunt(secs, why) {
+  const e = level && level.hilde; if (!e || e.gone) return false;
+  const was = e.hunt > 0; e.hunt = Math.max(e.hunt || 0, secs);
+  if (!was) { emote(e, "🕯️"); if (e.label) { e.label.material.map = labelTex("HILDEGARD · SUCHT DICH", "#c0322a", "#fff"); e.label.material.needsUpdate = true; } if (why) setMsg(why, 4, true); }
+  return true;
+}
+function hildeCalm(e, why) {
+  if (!(e.hunt > 0)) return; e.hunt = 0; emote(e, "…");
+  if (e.label) { e.label.material.map = labelFor(TYPES.J); e.label.material.needsUpdate = true; }
+  if (why) setMsg(why, 3.5);
+}
 function updateHildegard(e, t, dt) {
-  if (e.stun > 0) { e.stun -= dt; return; }
+  if (e.stun > 0) { e.stun -= dt; e.moving = false; return; }
   const dx = player.x - e.x, dy = player.y - e.y, d = Math.hypot(dx, dy) || .001;
   const fx = -Math.sin(player.yaw), fy = -Math.cos(player.yaw), dot = (-dx * fx - dy * fy) / d;
   const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) + .1;
-  const seen = dot > Math.cos(half) && d < 16 && los(player.x, player.y, e.x, e.y) && blackout <= 0 && mode === "play";
-  e.state = "spot"; e.aw = 1; e.frozen = seen;
-  if (seen) { e.moving = false; if (!e.wasSeen) { e.wasSeen = true; if (d < 6) sfx.stinger(); } return; }
-  e.wasSeen = false;
-  if (playerSafe() || player.hidden) return;
-  walkTo(e, Math.floor(player.x), Math.floor(player.y), t.approach * (level.hildeFast ? 1.25 : 1) * (settings.diff === "easy" ? .8 : 1), dt);
-  e.moving = false; e.tyaw = Math.atan2(dx, dy);
-  if (d < 8 && Math.random() < dt * 1.2) tone(160 + Math.random() * 40, 0, .06, "sine", .03);
-  if (d < .45 && player.inv <= 0 && !nightTruce()) hildegardCatch(e);
+  const seeLine = d < 16 && los(player.x, player.y, e.x, e.y);
+  const seen = dot > Math.cos(half) && seeLine && blackout <= 0 && mode === "play";
+  e.frozen = seen; e.aw = e.hunt > 0 ? 1 : .3; e.state = e.hunt > 0 ? "spot" : "idle";
+  if (seen) { e.moving = false; if (!e.wasSeen) { e.wasSeen = true; if (d < 6) sfx.stinger(); } }
+  else e.wasSeen = false;
+  // she notices you: right next to her, or your lamp in her face from further off. Hidden, invisible or safe: never.
+  const unseeable = playerSafe() || player.hidden || player.busy > 0 || nightTruce();
+  if (!(e.hunt > 0) && !unseeable && seeLine && d < (lampVisible() ? 6 : 2.6)) hildeHunt(22, "Die Kerze dreht sich zu dir. Hildegard hat dich bemerkt. Schau sie an, dann bleibt sie stehen.");
+  // what makes her forget
+  if (e.hunt > 0) {
+    if (player.noroT > 0) { hildeCalm(e, "Hildegard riecht Noro. Sie bekreuzigt sich und geht. Rückwärts."); e.stun = 4; }
+    else if (player.coffee > 0 && !e.coffeeSeen) { e.coffeeSeen = true; hildeCalm(e, "Hildegard riecht deinen Kaffee. Sie bleibt stehen. „Damals gab es noch Filterkaffee…“ Sie hat vergessen, wen sie gesucht hat."); e.stun = 6; }
+    else e.hunt -= dt * (unseeable ? 4 : 1);
+    if (e.hunt <= 0) hildeCalm(e, "Die Haube verschwindet um eine Ecke. Hildegard macht wieder ihre Runde.");
+  }
+  if (player.coffee <= 0) e.coffeeSeen = false;
+  if (seen) return;
+  if (playerSafe() && e.hunt > 0) { e.moving = false; return; } // she waits at the door, she never comes in
+  const sp = (e.hunt > 0 ? 1.45 : .85) * (level.hildeFast ? 1.15 : 1) * (settings.diff === "easy" ? .8 : 1);
+  let gx, gy;
+  if (lure && lure.t > 0) { gx = lure.x; gy = lure.y; } // the cake in the cafeteria: even Hildegard
+  else if (e.hunt > 0 && !player.hidden) { gx = Math.floor(player.x); gy = Math.floor(player.y); }
+  else { // her round: a far corner, then the next
+    if (!e.round || (Math.floor(e.x) === e.round[0] && Math.floor(e.y) === e.round[1]) || (e.roundT = (e.roundT || 0) - dt) <= 0) { e.round = [Math.floor(e.x), Math.floor(e.y)]; for (let k = 0; k < 40; k++) { const x = (Math.random() * GW) | 0, y = (Math.random() * grid.length) | 0; if (enemyPass(x, y) && grid[y][x] !== "_" && Math.hypot(x - e.x, y - e.y) > 6) { e.round = [x, y]; break; } } e.roundT = 25; }
+    [gx, gy] = e.round;
+  }
+  walkTo(e, gx, gy, sp, dt);
+  if (e.hunt > 0 && d < 8 && Math.random() < dt * 1.2) tone(160 + Math.random() * 40, 0, .06, "sine", .03);
+  if (d < .45 && player.inv <= 0 && !nightTruce() && !player.hidden && !playerSafe()) { hildegardCatch(e); hildeCalm(e); e.stun = 5; }
 }
 
 // ---------- active protection: what is working right now ----------
