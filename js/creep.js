@@ -227,7 +227,7 @@ function ambienceTick(dt) {
   // the voice keeps its own clock (as often as before); everything else comes more rarely
   if (run.hour !== run.chimeHour) { if (run.chimeHour != null && run.hour >= 1) { sfx.chime(); if (Math.random() < .5) setMsg(pick(["Eine Spieluhr. Jede volle Stunde. Auf der Kinderstation, die seit 2015 geschlossen ist.", "Die Spieluhr schlägt die Stunde. Etwas langsamer als letztes Mal."]), 3.5, true); } run.chimeHour = run.hour; } // the music box marks every full hour
   if ((run.thumpT = (run.thumpT ?? 35) - dt) <= 0) { run.thumpT = 40 + Math.random() * 35; sfx.thump(); if (Math.random() < .35) setMsg(pick(["Drei Schläge. Hinter der Wand. Dahinter ist nur der Schacht.", "Jemand klopft. Von innen. Im Wäscheschacht."]), 3, true); }
-  if ((run.moanT = (run.moanT ?? 25) - dt) <= 0) { run.moanT = 25 + Math.random() * 20; sfx.moan(); if (Math.random() < .3) setMsg(pick(["Irgendwo singt jemand. Ohne Worte.", "Eine Stimme. Weit weg. Oder ganz nah.", "Das war der Wind. Hier gibt es keinen Wind."]), 3, true); }
+  if ((run.moanT = (run.moanT ?? 12) - dt) <= 0) { run.moanT = 13 + Math.random() * 11; sfx.moan(); if (Math.random() < .15) setMsg(pick(["Irgendwo singt jemand. Ohne Worte.", "Eine Stimme. Weit weg. Oder ganz nah.", "Das war der Wind. Hier gibt es keinen Wind."]), 3, true); }
   if ((run.ambT = (run.ambT ?? 30) - dt) > 0) return;
   run.ambT = 45 + Math.random() * 35;
   const late = run.hour >= 3, k = pick(late ? ["undead", "breath", "undead"] : ["undead", "breath"]);
@@ -266,12 +266,12 @@ const eyeEase = t => t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3);
 const EYE_LOCK = 1.55; // seconds after the start: here it has found you (the voice comes now)
 function eyeOpenAt(age, left) {
   let o = age < .3 ? 0 : age < .6 ? .24 * eyeEase((age - .3) / .3) : age < .9 ? .24 + Math.sin(age * 55) * .03 : age < 1.3 ? .24 + .86 * eyeEase((age - .9) / .4) : 1.1 - .1 * Math.min(1, (age - 1.3) / .35);
-  const b = age - 3.5; if (b > 0 && b < .3) o *= b < .08 ? 1 - b / .08 * .96 : .04 + .96 * eyeEase((b - .08) / .22); // one real blink: down fast, up slower
+  for (const bt of [3.5, 7.1]) { const b = age - bt; if (b > 0 && b < .3) o *= b < .08 ? 1 - b / .08 * .96 : .04 + .96 * eyeEase((b - .08) / .22); } // real blinks: down fast, up slower
   if (age > 4.1) o *= 1 - .32 * Math.min(1, (age - 4.1) / 1.2); // it narrows while it stares at you
   return Math.max(0, o * eyeEase(left / .6));
 }
 function drawEye(g, w, h, time, look, age = 1, left = 9, tv = {}) {
-  const cx = w / 2, cy = h * .44, rx = 64, ry = 30;
+  const cx = w / 2, cy = h * .4, rx = 64, ry = 30;
   if (tv.eAge === undefined || age < tv.eAge) { tv.embers = []; tv.licks = []; tv.px = undefined; tv.sacTo = 0; tv.sacNext = 0; } // a new appearance
   tv.eAge = age;
   const open = eyeOpenAt(age, left), fire = eyeEase(age / .45) * (.25 + .75 * eyeEase(left / .8)), lock = eyeEase((age - EYE_LOCK) / .22);
@@ -334,21 +334,28 @@ function drawEye(g, w, h, time, look, age = 1, left = 9, tv = {}) {
   tv.tmpG.clearRect(0, 0, w, h); tv.tmpG.drawImage(g.canvas, 0, 0);
   for (let y = 0; y < cy - 6; y += 4) { const off = Math.sin(y * .23 + time * 11) * 1.8 * (1 - y / cy) * fire; if (Math.abs(off) > .3) g.drawImage(tv.tmp, 0, y, w, 4, off, y, w, 4); }
   if (Math.random() < .05) { const y = (Math.random() * (h - 30)) | 0, hh = 4 + ((Math.random() * 10) | 0); g.drawImage(tv.tmp, 0, y, w, hh, (Math.random() - .5) * 18, y, w, hh); }
-  // and then the line, letter by letter, once it has found you
-  const txt = "DIE PATIENTEN SEHEN DICH", nShow = Math.max(0, Math.min(txt.length, Math.floor((age - EYE_LOCK) * 16)));
-  if (nShow > 0 && Math.random() > .06) { g.fillStyle = `rgba(255,${110 + 30 * beat | 0},58,${eyeEase(left / .5)})`; g.font = "900 16px sans-serif"; g.textAlign = "left"; g.textBaseline = "alphabetic"; const fw = g.measureText(txt).width; g.fillText(txt.slice(0, nShow), w / 2 - fw / 2 + (Math.random() < .1 ? (Math.random() - .5) * 6 : 0), h - 12); }
+  // and then the two lines, letter by letter, in time with the voice
+  const L1 = "DIE PATIENTEN WERDEN DICH FINDEN", L2 = "DU KANNST DICH NICHT VERSTECKEN";
+  if (!tv.eyeFs) { let fs = 16; g.font = `900 ${fs}px sans-serif`; while (fs > 9 && Math.max(g.measureText(L1).width, g.measureText(L2).width) > w * .92) { fs--; g.font = `900 ${fs}px sans-serif`; } tv.eyeFs = fs; }
+  const n1 = Math.max(0, Math.min(L1.length, Math.floor((age - EYE_LOCK - .15) * 11))), n2 = Math.max(0, Math.min(L2.length, Math.floor((age - EYE_LOCK - 3.85) * 11)));
+  if (n1 > 0 && Math.random() > .06) {
+    g.fillStyle = `rgba(255,${110 + 30 * beat | 0},58,${eyeEase(left / .5)})`; g.font = `900 ${tv.eyeFs}px sans-serif`; g.textAlign = "left"; g.textBaseline = "alphabetic";
+    const jx = Math.random() < .1 ? (Math.random() - .5) * 6 : 0;
+    g.fillText(L1.slice(0, n1), w / 2 - g.measureText(L1).width / 2 + jx, h - 10 - tv.eyeFs * 1.25);
+    if (n2 > 0) g.fillText(L2.slice(0, n2), w / 2 - g.measureText(L2).width / 2 + jx, h - 10);
+  }
 }
-/* a deep voice says it: a recorded line (audio/eye_voice.mp3), played through the game's own audio so it also works in silent mode.
+/* a deep voice says it: a recorded line (audio/eye_voice2.mp3), played through the game's own audio so it also works in silent mode.
    If the file cannot be loaded, the phone's speech output tries instead. Not too often. */
 let eyeSpokenAt = -99, eyeLastAt = -99, eyeVoiceBuf = null, eyeVoiceLoading = false;
 function loadEyeVoice() {
   if (eyeVoiceBuf || eyeVoiceLoading || !actx) return; eyeVoiceLoading = true;
-  fetch("audio/eye_voice.mp3").then(r => r.arrayBuffer()).then(b => new Promise((res, rej) => actx.decodeAudioData(b, res, rej))).then(buf => { eyeVoiceBuf = buf; }).catch(() => {}).finally(() => { eyeVoiceLoading = false; });
+  fetch("audio/eye_voice2.mp3").then(r => r.arrayBuffer()).then(b => new Promise((res, rej) => actx.decodeAudioData(b, res, rej))).then(buf => { eyeVoiceBuf = buf; }).catch(() => {}).finally(() => { eyeVoiceLoading = false; });
 }
 function speakDeep(text) {
   const now = performance.now() / 1000; if (now - eyeSpokenAt < 16) return; eyeSpokenAt = now;
-  tone(36, 0, 3.2, "sawtooth", .026, 28); noise(0, 3, 70, .7, .085, "lowpass");
-  if (eyeVoiceBuf) { playBuf(eyeVoiceBuf, .8, { delay: .15 }); return; }
+  tone(36, 0, 6.5, "sawtooth", .024, 28); noise(0, 6, 70, .7, .08, "lowpass");
+  if (eyeVoiceBuf) { playBuf(eyeVoiceBuf, .7, { delay: .15 }); return; }
   loadEyeVoice();
   try {
     if (!settings.sound || !window.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined") return;
@@ -378,7 +385,7 @@ function placeTVs() {
   const spots = [];
   for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) {
     if (cell(x, y) !== ".") continue;
-    for (const [dx, dy] of DIRS) if (cell(x + dx, y + dy) === "#" && cell(x - dx, y - dy) === "." && cell(x - 2 * dx, y - 2 * dy) === ".") spots.push([x, y, dx, dy]);
+    for (const [dx, dy] of DIRS) if (cell(x + dx, y + dy) === "#" && !(level.opened && level.opened.has((x + dx) + "," + (y + dy))) && cell(x - dx, y - dy) === "." && cell(x - 2 * dx, y - 2 * dy) === ".") spots.push([x, y, dx, dy]);
   }
   spots.sort(() => Math.random() - .5);
   // first one where people wait (the waiting hall), then two more somewhere else
@@ -410,10 +417,10 @@ function tvTick(dt, time) {
       const eye = centred && now - eyeLastAt > 45 && Math.random() < .35;
       tv.next = .5 + Math.random() * .9; tv.line = eye ? "ICH SEHE DICH" : pick(TV_LINES.filter(l => l !== tv.line && l !== "ICH SEHE DICH")); tv.show = 2.4 + Math.random() * 1.2;
       if (eye) { eyeLastAt = now; tv.voicePending = true; }
-      noise(0, .5, 2500, .5, .025); if (tv.line === "ICH SEHE DICH") tv.show = 6 + Math.random() * 1.5; tv.showLen = tv.show; // the voice comes once the eye is open (below)
+      noise(0, .5, 2500, .5, .025); if (tv.line === "ICH SEHE DICH") tv.show = 9.4 + Math.random() * .8; tv.showLen = tv.show; // the voice comes once the eye is open (below)
       if (d < 8 && Math.random() < .35) setMsg(pick(["Der Fernseher in der Ecke. War der eben schon an?", "Schnee auf dem Bildschirm. Und dazwischen: etwas, das dich meint.", "Niemand hat die Fernbedienung. Es gibt keine Fernbedienung."]), 3.2, true);
     }
-    if (tv.voicePending && tv.line === "ICH SEHE DICH" && tv.show > 0 && tv.showLen - tv.show > EYE_LOCK) { tv.voicePending = false; speakDeep("Die Patienten sehen dich."); } // first the eye opens, then it speaks
+    if (tv.voicePending && tv.line === "ICH SEHE DICH" && tv.show > 0 && tv.showLen - tv.show > EYE_LOCK) { tv.voicePending = false; speakDeep("Die Patienten werden dich finden. Du kannst dich nicht verstecken."); } // first the eye opens, then it speaks
     if ((tv.drawT -= dt) <= 0) { tv.drawT = tv.show > 0 && tv.line === "ICH SEHE DICH" ? .05 : .08; drawTV(tv, time); }
     if (d < 6 && Math.random() < dt * .25) noise(0, .25, 3000, .4, .006); // the hiss
   }

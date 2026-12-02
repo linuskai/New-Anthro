@@ -461,12 +461,12 @@ function fillUndead(d, sr) {
 // thunder: maybe a crack first, then brown noise rolling in a few long swells, sinking into the floor
 function fillThunder(close) {
   return (d, sr) => {
-    let br = 0, lp = 0, lp2 = 0; const swells = [], n = 3 + (Math.random() * 3 | 0); let at = close ? .15 : .5;
-    for (let k = 0; k < n; k++) { swells.push([at, .5 + Math.random() * 1.1, (1 - k / (n + 1)) * (.6 + Math.random() * .4)]); at += .4 + Math.random() * 1.1; }
+    let br = 0, lp = 0, lp2 = 0; const swells = [], n = 5 + (Math.random() * 3 | 0), dur = d.length / sr; let at = close ? .15 : .4;
+    for (let k = 0; k < n; k++) { swells.push([at, .8 + Math.random() * 1.1, (1 - k / (n + 3)) * (.7 + Math.random() * .3)]); at += .45 + Math.random() * .6; } // the roll lasts: swell after swell, over four or five seconds
     for (let i = 0; i < d.length; i++) {
       const t = i / sr, w = Math.random() * 2 - 1; br = (br + .02 * w) / 1.02; // brown noise
       let env = 0; for (const [s0, len, a] of swells) { const x = (t - s0) / len; if (x > -.3 && x < 3) env += a * (x < 0 ? (1 + x / .3) : Math.exp(-x * 1.3)); }
-      env *= Math.exp(-t * .35);
+      env *= Math.exp(-t * .2) * Math.min(1, (dur - t) / .9); // dies away slowly, and fades out before the end
       const cut = .02 + .03 * Math.exp(-t * .8); lp += (br - lp) * cut; lp2 += (lp - lp2) * cut; // two poles, darker as it rolls on
       let v = lp2 * 26 * env;
       if (close && t < .35) v += w * Math.exp(-t * 18) * .55 + (Math.random() * 2 - 1) * Math.exp(-t * 9) * .2; // the crack
@@ -507,7 +507,7 @@ const sfx = {
   honk: () => { tone(415, 0, .35, "square", .05); tone(523, 0, .35, "square", .04); noise(.05, .5, 2600, 4, .05); }, // a horn and tyres
   spa: () => { tone(523, 0, .8, "sine", .05); tone(659, .2, .8, "sine", .05); tone(784, .4, 1, "sine", .05); },
   sus: () => tone(620, 0, .18, "sine", .04, 760), spot: () => { const v = Math.random() < .5; noise(0, .35, v ? 900 : 1300, 3, .05); tone(v ? 147 : 165, 0, .5, "triangle", .06, v ? 196 : 220); tone(73, 0, .6, "sine", .08); }, // a sharp breath and a low swell, no beep
-  thunder: close => { const c = close === undefined ? Math.random() < .4 : close; playBuf(synthBuf(c ? "thunderN" : "thunderF", 3, 6.5, fillThunder(c)), c ? .45 : .38, { lp: c ? 1400 : 500 }); tone(32, c ? .1 : .4, 3.5, "sine", .1, 24); }, // deep, rolling, far or close
+  thunder: close => { const c = close === undefined ? Math.random() < .5 : close; playBuf(synthBuf(c ? "thunderN2" : "thunderF2", 3, 7, fillThunder(c)), c ? .5 : .5, { lp: c ? 1500 : 900 }); tone(32, c ? .1 : .4, 5, "sine", .1, 24); }, // deep, rolling, far or close
   tick: () => tone(1500, 0, .025, "triangle", .025), beep: () => tone(880, 0, .09, "sine", .04), door: () => { noise(0, .14, 260, 1, .14, "lowpass"); tone(190, .02, .3, "sawtooth", .018, 120); },
   lift: () => { tone(988, 0, .5, "sine", .05); tone(784, .35, .7, "sine", .05); },
   pa: () => { tone(523, 0, .8, "sine", .05); tone(659, .2, .8, "sine", .05); tone(784, .4, 1, "sine", .05); }, // the announcement gong
