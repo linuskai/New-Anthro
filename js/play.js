@@ -708,7 +708,7 @@ function updateStorm(dt) {
   if ((nextBolt -= dt) > 0) return;
   const d = windowInView(); if (!d) { nextBolt = 1; return; } // only when you look outside
   nextBolt = 80 + Math.random() * 90; boltT = .14; level.bolt2 = false; if (level.boltCv) redrawBolt(level); applyEnv && applyEnv(true);
-  const far = 1 + Math.random() * 2.2; setTimeout(() => sfx.thunder(far < 1.8), far * 1000); // the closer the storm, the sooner and the sharper
+  const far = .7 + Math.random() * 1.5; setTimeout(() => sfx.thunder(far < 1.4), far * 1000); // the closer the storm, the sooner and the sharper
 }
 
 // ---------- main update ----------

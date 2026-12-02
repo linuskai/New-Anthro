@@ -52,8 +52,11 @@ function drawFilm(g, w, h, st) {
       f.ph.forEach((L, s) => { const bend = Math.min(1.45, c * (s + 1) * .62); a += c * .08 * (i ? 1 : -1.5); const LL = L * Math.max(.18, Math.cos(bend)); const e = [p[0] + Math.cos(a) * LL, p[1] + Math.sin(a) * LL]; bones.push([p, e, f.w - s * 1.4 + bend * 1.2]); p = e; }); // curled fingers look shorter from above, as on a real film
     });
     // soft tissue: a blurry glow along every bone
-    g.lineCap = "round"; g.strokeStyle = pose.press ? "rgba(170,200,240,.2)" : "rgba(140,170,215,.14)";
-    for (const [a, b, wd] of bones) { g.lineWidth = wd * 2.6; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+    g.lineCap = "round"; g.save(); g.shadowColor = "rgba(150,185,235,.5)"; g.shadowBlur = 9;
+    g.strokeStyle = pose.press ? "rgba(160,195,240,.26)" : "rgba(130,165,215,.2)";
+    for (const [a, b, wd] of bones) { g.lineWidth = wd * 3.1; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+    g.fillStyle = pose.press ? "rgba(160,195,240,.2)" : "rgba(130,165,215,.15)"; { const [px, py] = rot(0, -14); g.beginPath(); g.ellipse(px, py, 38, 34, tilt, 0, 7); g.fill(); } // the palm
+    g.restore();
     // carpals
     for (let k = 0; k < 8; k++) { const [x, y] = rot(-16 + (k % 4) * 11, -2 - Math.floor(k / 4) * 10); g.fillStyle = "rgba(205,222,250,.82)"; g.beginPath(); g.ellipse(x, y, 6, 5, tilt, 0, 7); g.fill(); }
     // bones: bright cortex, darker marrow, a knob at every joint
@@ -62,8 +65,13 @@ function drawFilm(g, w, h, st) {
       g.strokeStyle = "rgba(120,145,180,.55)"; g.lineWidth = wd * .38; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
       g.fillStyle = "rgba(235,244,255,.95)"; g.beginPath(); g.arc(b[0], b[1], wd * .62, 0, 7); g.fill();
     }
+    // a wedding ring on the ring finger: metal shows up blinding white on an X-ray
+    { let ri = 2; for (let i = 0; i < 3; i++) ri += 1 + FINGERS[i].ph.length; const rf = bones[ri + 1]; if (rf) { /* the proximal phalanx of the ring finger */ const [a, b] = rf, mx = a[0] + (b[0] - a[0]) * .35, my = a[1] + (b[1] - a[1]) * .35, an = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      g.save(); g.translate(mx, my); g.rotate(an); g.shadowColor = "#fff"; g.shadowBlur = 6; g.fillStyle = "#ffffff"; g.fillRect(-2.2, -7, 4.4, 14); g.restore(); } }
     if (pose.press) { g.fillStyle = "rgba(255,255,255,.07)"; g.beginPath(); g.ellipse(wrist[0], wrist[1] - 70, 62, 78, tilt, 0, 7); g.fill(); }
   }
+  g.fillStyle = "rgba(200,220,255,.55)"; g.font = "700 7px monospace"; g.fillText("ST. FEIERABEND · RADIOLOGIE", 10, h - 22); g.fillText("PAT.: UNBEKANNT · GEB.: ?", 10, h - 12);
+  g.strokeStyle = "rgba(200,220,255,.18)"; g.lineWidth = 2; g.strokeRect(3, 3, w - 6, h - 6);
   // grain and a scan line drifting down the film
   for (let i = 0; i < 220; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * .06})`; g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
   const sy = (st.scan || 0) % 1 * h; g.fillStyle = "rgba(180,210,255,.06)"; g.fillRect(0, sy, w, 8);
@@ -71,7 +79,7 @@ function drawFilm(g, w, h, st) {
 function lightboxModel() {
   const g = new THREE.Group(); dyn(g);
   g.add(at(boxMesh(1.05, 1.42, .08, 0xd8dde0), 0, .04, -.04));
-  const cv = document.createElement("canvas"); cv.width = 192; cv.height = 240;
+  const cv = document.createElement("canvas"); cv.width = 384; cv.height = 480; // drawn at 2x for a sharp film
   const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
   const film = new THREE.Mesh(GEO.plane, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); film.scale.set(.88, 1.1, 1); film.position.z = .005; g.add(film);
   const glow = sprite(glowTex("rgba(190,215,255,1)"), 1.9, 2.1); glow.material = glow.material.clone(); glow.material.blending = THREE.AdditiveBlending; glow.material.depthWrite = false; glow.material.opacity = .28; glow.position.z = .12; g.add(glow);
@@ -79,7 +87,7 @@ function lightboxModel() {
   const pl = plate(textTex(["BEFUND: UNAUFFÄLLIG"], "#26332d", "#a6e38f", 512, 64, 34), .98, .12); pl.position.set(0, .66, .002); g.add(pl);
   return { g, film, cv, ctx: cv.getContext("2d"), tex, glow };
 }
-function redrawFilm(b) { drawFilm(b.ctx, b.cv.width, b.cv.height, b); b.tex.needsUpdate = true; }
+function redrawFilm(b) { b.ctx.setTransform(2, 0, 0, 2, 0, 0); drawFilm(b.ctx, b.cv.width / 2, b.cv.height / 2, b); b.ctx.setTransform(1, 0, 0, 1, 0, 0); b.tex.needsUpdate = true; }
 /* put four lightboxes on walls in the night map, far from the start, on corridor or room walls with nothing in front */
 function placeHandBoxes() {
   if (!level || level.handBoxes) return; level.handBoxes = [];
@@ -106,7 +114,9 @@ function handTick(dt, time) {
     b.glow.material.opacity = .22 + Math.sin(time * 7 + b.x) * .03 + (b.flick > 0 || b.wave > 0 ? Math.random() * .3 : 0);
     if (b.flick > 0) b.flick -= dt;
     // it waves. Once you have seen it move, it sometimes waves at you. Only while you are looking.
-    if (vis && b.wave <= 0 && b.moves >= 1 && HAND_POSES[b.pose].name !== "gone" && time - b.waved > 25 && d < 10 && Math.random() < dt * .18) { b.wave = 2.6; b.waved = time; tone(220, 0, .6, "sine", .02, 180); }
+    // look at it for a moment and it waves at you. Even if it was gone: then it comes back first.
+    b.look = vis && d < 11 ? (b.look || 0) + dt : 0;
+    if (b.look > 1.1 && b.wave <= 0 && time - b.waved > 7) { if (HAND_POSES[b.pose].name === "gone") { b.pose = 0; b.flick = .4; } b.wave = 2.6; b.waved = time; tone(220, 0, .6, "sine", .02, 180); }
     if (b.wave > 0) { b.wave -= dt; b.tilt = Math.sin((2.6 - b.wave) * 9) * .38 * Math.min(1, b.wave * 2); if (b.wave <= 0) b.tilt = 0; }
     if (vis && (b.drawT -= dt) <= 0) { b.drawT = b.wave > 0 ? .06 : .25; b.scan = (b.scan + .03) % 1; redrawFilm(b); } // the scan line drifts, the grain lives
     if (vis) {
@@ -247,7 +257,7 @@ function tvModel() {
 function drawTV(tv, time) {
   const g = tv.ctx, w = tv.cv.width, h = tv.cv.height, N = tvNoiseFrames();
   g.drawImage(N[(Math.random() * N.length) | 0], 0, 0, w, h);
-  if (tv.show > 0 && !(tv.show < .35 || Math.random() < .12)) { // the picture breaks through, flickering
+  if (tv.show > 0 && !(tv.show < .3 || Math.random() < .22 || Math.sin(time * 31) < -.7)) { // flickering in and out // the picture breaks through, flickering
     g.fillStyle = "rgba(6,4,4,.82)"; g.fillRect(0, 0, w, h);
     if (tv.line === "ICH SEHE DICH") { // an eye, burning, the slit follows you
       const cx = w / 2, cy = h * .42, rx = 70, ry = 34; g.save(); g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); g.clip();
@@ -296,8 +306,8 @@ function tvTick(dt, time) {
     if (!vis) continue;
     // which way to look: where you stand, seen from the screen
     const rx = tv.ny, ry = -tv.nx; tv.look = ((player.x - tv.x) * rx + (player.y - tv.y) * ry) / Math.max(1.5, d) * 1.6;
-    if (d < 12 && (tv.next -= dt) <= 0 && tv.show <= 0) {
-      tv.next = 3 + Math.random() * 4; tv.line = pick(TV_LINES.filter(l => l !== tv.line)); tv.show = 2.6 + Math.random() * 1.2;
+    if (d < 12 && (tv.next -= dt) <= 0 && tv.show <= 0) { // while you look: one message after the other, with a moment of snow in between
+      tv.next = .5 + Math.random() * .9; tv.line = pick(TV_LINES.filter(l => l !== tv.line)); tv.show = 2.4 + Math.random() * 1.2;
       noise(0, .5, 2500, .5, .025); if (tv.line === "ICH SEHE DICH") tone(55, 0, 1.8, "sine", .06, 48);
       if (d < 8 && Math.random() < .35) setMsg(pick(["Der Fernseher in der Ecke. War der eben schon an?", "Schnee auf dem Bildschirm. Und dazwischen: etwas, das dich meint.", "Niemand hat die Fernbedienung. Es gibt keine Fernbedienung."]), 3.2, true);
     }

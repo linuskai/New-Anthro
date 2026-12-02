@@ -160,233 +160,117 @@ const IV_WRONG = {
   stau_hand: "Erst die Hände. Die Pflege räuspert sich. Laut.",
   desi_palp: "Wo genau willst du desinfizieren? Erst die Vene finden.",
 };
+/* blood draw or IV line, the short version: a little 3D scene, three taps.
+   1 strap the tourniquet · 2 tap when the needle swings over the green spot · 3 stop the tube when it is full (or push the cannula).
+   Misses cost a minute and a joke. Three misses and Schwester Ayşe takes over. */
+let accR = null; // one renderer for this minigame, kept for the whole session (phones only have a handful of WebGL contexts)
+const ACC_PATIENTS = [["Hr. Brösel, Zi. 12", "„Bei mir findet keiner was. Ich hab Rollvenen.“"], ["Fr. Schulze, Zi. 7", "„Die Letzte hat sechsmal gestochen. Ich zähle mit.“"], ["Hr. Meier, Zi. 3", "„Ich kipp gleich um. Nur so als Info.“"],
+  ["Fr. Yilmaz, Zi. 9", "„Ich will das Pflaster mit den Dinos.“"], ["Hr. Krause, Zi. 14", "„Machen Sie das schon lange? Sie sehen so jung aus. Und so müde.“"], ["Fr. Becker, Zi. 5", "„Nicht gucken, nicht gucken, nicht gucken …“ Sie guckt."]];
 function accessGame(who, done) {
-  const pat = pick(["Hr. Brösel, Zi. 12 („Bei mir findet keiner was. Ich hab Rollvenen.“)", "Fr. Schulze, Zi. 7 („Die Letzte hat sechsmal gestochen. Ich zähle mit.“)", "Hr. Meier, Zi. 3 („Bitte nicht links, da ist mein Tattoo.“)", "Fr. Kowalski, Zi. 9 („Ich gucke weg. Sagen Sie mir NICHT, wann.“)"]);
+  const kind = Math.random() < .5 ? "blood" : "iv", easy = settings.diff === "easy", [patName, patLine] = pick(ACC_PATIENTS);
   const ov = document.createElement("div"); ov.id = "access";
-  const kind = Math.random() < .5 ? "blood" : "iv";
-  ov.innerHTML = `<div class="iv-card"><div class="iv-head"><b>${kind === "blood" ? "BLUTENTNAHME · 21 G (GRÜN) · 2 RÖHRCHEN" : "PERIPHERER VENENZUGANG · 20 G (ROSA)"}</b><small>${esc(pat)}</small></div>
-    <canvas class="iv-cv"></canvas><div class="iv-msg"></div>
-    <div class="iv-prog"></div>
-    <div class="iv-skill"><button type="button" class="iv-stretch" hidden>✋ Haut spannen</button><button type="button" class="iv-act"></button></div>
-    <div class="iv-foot"><span class="iv-tries">Versuch 1 von 2</span><span class="iv-lost">+0 Min</span></div></div>`;
+  ov.innerHTML = `<div class="iv-card iv3"><div class="iv-head"><b>${kind === "blood" ? "BLUTABNAHME" : "ZUGANG LEGEN"}</b><small>${esc(patName)}</small></div>
+    <div class="iv-stage"><div class="iv-bubble"></div><div class="iv-pop" hidden></div></div>
+    <div class="iv-msg"></div><div class="iv-prog"></div>
+    <button type="button" class="iv-act"></button>
+    <div class="iv-foot"><span class="iv-tries"></span><span class="iv-lost">+0 Min</span></div></div>`;
   document.body.appendChild(ov); mode = "dialog"; clearInputs();
-  const cv = ov.querySelector(".iv-cv"), g = cv.getContext("2d"), msg = ov.querySelector(".iv-msg"), prog = ov.querySelector(".iv-prog"), skill = ov.querySelector(".iv-skill"), actBtn = ov.querySelector(".iv-act"), stretchBtn = ov.querySelector(".iv-stretch");
-  const dpr = Math.min(2, devicePixelRatio || 1); const fit = () => { const r = cv.getBoundingClientRect(); cv.width = r.width * dpr; cv.height = r.height * dpr; }; fit();
-  const easy = settings.diff === "easy";
-  const st = { i: 0, wrong: 0, tries: 1, stau: false, desiT: 0, desiUntil: 0, site: null, phase: "steps", ang: 0, angDir: 1, depth: 0, thread: 0, holding: false, needle: null, fixed: false, over: false, stretchUntil: 0, roll: 0, t: 0, bruise: [], kind, tight: 0, rub: 0, tube: 0, fill: 0, tubesOk: 0 };
-  // the forearm, palm up: three superficial veins; the one you choose to puncture is the cephalic vein in the middle of the forearm
-  const veins = () => { const W = cv.width, H = cv.height; return [
-    { p: [[W * .04, H * .36], [W * .28, H * .3], [W * .52, H * .38], [W * .8, H * .33]], w: 1 },
-    { p: [[W * .04, H * .58], [W * .3, H * .5], [W * .56, H * .6], [W * .82, H * .52]], w: 1.25, main: true },
-    { p: [[W * .2, H * .72], [W * .4, H * .62], [W * .56, H * .7], [W * .78, H * .66]], w: .8 }]; };
-  const bez = (p, t) => { const u = 1 - t; return [0, 1].map(k => u * u * u * p[0][k] + 3 * u * u * t * p[1][k] + 3 * u * t * t * p[2][k] + t * t * t * p[3][k]); };
-  const rollOff = () => (st.phase === "aim" ? Math.sin(st.t * 2.4) * (performance.now() < st.stretchUntil ? 2 : 15) * dpr : 0); // a rolling vein slides away under the needle
-  const veinPt = t => { const v = veins()[1]; const [x, y] = bez(v.p, t); return [x, y + rollOff()]; };
-  const lumen = { a: .38 + Math.random() * .1 }; lumen.b = lumen.a + (easy ? .32 : .26); // where the needle tip is inside the vein (depth along the needle)
-  const lostNow = () => 3 + st.wrong + (st.tries - 1) * 3;
+  const stage = ov.querySelector(".iv-stage"), msg = ov.querySelector(".iv-msg"), prog = ov.querySelector(".iv-prog"), act = ov.querySelector(".iv-act"), bubble = ov.querySelector(".iv-bubble"), pop = ov.querySelector(".iv-pop");
+  const STEPS = kind === "blood" ? ["Stauen", "Pieksen", "Füllen"] : ["Stauen", "Pieksen", "Kanüle"];
+  const st = { phase: "stau", miss: 0, over: false, t: 0, fill: 0, needleX: 0, dive: 0, diveHit: false, snap: 0, veinUp: 0, cannula: 0, sticker: null };
   const say = (t, bad) => { msg.textContent = t; msg.classList.toggle("bad", !!bad); if (bad) { msg.classList.remove("shake"); void msg.offsetWidth; msg.classList.add("shake"); } };
-  const foot = () => { ov.querySelector(".iv-tries").textContent = `Versuch ${st.tries} von 2`; ov.querySelector(".iv-lost").textContent = "+" + lostNow() + " Min"; };
-  const wrong = (key, why) => { st.wrong++; sfx.knock(); say(IV_WRONG[key] || why || "Nicht jetzt. Überleg nochmal, was zuerst kommt.", true); foot(); };
-  const STEPS = kind === "blood" ? ["stau", "palp", "desi", "angle", "advance", "tubes", "fix"] : ["stau", "palp", "desi", "angle", "advance", "thread", "fix"], TUBES = 2; // shorter: no separate aiming, loosening and plaster are one move
-  const NAMES = { stau: "Stauen", palp: "Tasten", desi: "Desinfizieren", aim: "Zielen", angle: "Winkel", advance: "Vorschieben", thread: "Kanüle", tubes: "Röhrchen", lose: "Stau lösen", fix: kind === "blood" ? "Pflaster" : "Fixieren" };
-  const progress = () => { const i = STEPS.indexOf(st.phase); prog.innerHTML = STEPS.map((k, j) => `<span class="${j < i ? "ok" : j === i ? "now" : ""}">${NAMES[k]}</span>`).join(""); };
+  const talk = t => { bubble.textContent = patName.split(",")[0] + ": " + t; bubble.classList.remove("in"); void bubble.offsetWidth; bubble.classList.add("in"); };
+  const boom = (t, cls) => { pop.textContent = t; pop.className = "iv-pop " + (cls || ""); pop.hidden = false; pop.style.animation = "none"; void pop.offsetWidth; pop.style.animation = ""; clearTimeout(boom.t); boom.t = setTimeout(() => { pop.hidden = true; }, 900); };
+  const lost = () => 2 + st.miss;
+  const foot = () => { ov.querySelector(".iv-tries").textContent = st.miss ? "Daneben: " + st.miss + " von 3" : "Noch nichts verbockt"; ov.querySelector(".iv-lost").textContent = "+" + lost() + " Min"; };
+  const progress = () => { const k = { stau: 0, stich: 1, fill: 2, done: 3 }[st.phase]; prog.innerHTML = STEPS.map((n, j) => `<span class="${j < k ? "ok" : j === k ? "now" : ""}">${j + 1} ${n}</span>`).join(""); };
+  // ---- the scene: a table, an arm palm up, veins, a tourniquet, a butterfly needle, a tube ----
+  if (!accR) { accR = new THREE.WebGLRenderer({ antialias: true, alpha: true }); accR.setPixelRatio(Math.min(2, devicePixelRatio || 1)); }
+  const R = accR; stage.prepend(R.domElement); R.domElement.className = "iv-3d";
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(38, 1, .05, 30), disp = [];
+  const M = (c, o = {}) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: .7, ...o }); disp.push(m); return m; };
+  const G = g => { disp.push(g); return g; };
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9a94, .95)); const dl = new THREE.DirectionalLight(0xfff2e0, .8); dl.position.set(1.5, 3, 2); scene.add(dl);
+  const table = new THREE.Mesh(G(new THREE.BoxGeometry(4.2, .1, 2)), M(0x7fb8a8)); table.position.y = -.05; scene.add(table); // a green drape
+  const pad = new THREE.Mesh(G(new THREE.BoxGeometry(1.2, .06, .55)), M(0xf4f4ef)); pad.position.set(-.15, .03, 0); scene.add(pad);
+  const skin = M(0xe7b894, { roughness: .6 }), arm = new THREE.Group(); scene.add(arm);
+  const fore = new THREE.Mesh(G(new THREE.CylinderGeometry(.2, .24, 2.1, 24)), skin); fore.rotation.z = Math.PI / 2; fore.position.set(-.2, .24, 0); fore.scale.z = .8; arm.add(fore);
+  const hand = new THREE.Mesh(G(new THREE.SphereGeometry(.24, 20, 14)), skin); hand.scale.set(1.25, .55, 1); hand.position.set(1.05, .2, 0); arm.add(hand);
+  for (let k = 0; k < 4; k++) { const f = new THREE.Mesh(G(new THREE.CylinderGeometry(.045, .05, .34, 10)), skin); f.rotation.z = Math.PI / 2 + .1; f.position.set(1.42, .19, -.15 + k * .1); arm.add(f); }
+  const th = new THREE.Mesh(G(new THREE.CylinderGeometry(.05, .055, .28, 10)), skin); th.rotation.set(0, .9, Math.PI / 2); th.position.set(1.2, .2, .27); arm.add(th);
+  // veins: three blue lines along the top of the forearm, the middle one is the good one
+  const veinMat = M(0x4a64b0, { roughness: .5, transparent: true, opacity: .45 }), veins = [];
+  for (const [z, r, main] of [[-.09, .022, false], [.0, .034, true], [.1, .018, false]]) {
+    const pts = []; for (let k = 0; k <= 12; k++) { const x = -1.15 + k * .19; pts.push(new THREE.Vector3(x, Math.sin(k * 1.3 + z * 9) * .006, Math.sin(k * .9 + z * 20) * .02)); }
+    const v = new THREE.Mesh(G(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, r, 8)), veinMat); v.position.set(0, .425, z); v.userData.main = main; arm.add(v); veins.push(v); } // built around their own centre, so they swell in place
+  // the tourniquet: a blue band near the elbow, snaps on in step 1
+  const band = new THREE.Mesh(G(new THREE.TorusGeometry(.235, .035, 10, 32)), M(0x2d6fd8)); band.rotation.y = Math.PI / 2; band.position.set(-.95, .24, 0); band.visible = false; arm.add(band);
+  // the target: a green ring on the good vein
+  const tx = -.15 + Math.random() * .6, target = new THREE.Mesh(G(new THREE.TorusGeometry(.075, .012, 8, 28)), M(0x22e07a, { emissive: 0x22e07a, emissiveIntensity: .8 })); target.rotation.x = Math.PI / 2; target.position.set(tx, .46, 0); target.visible = false; scene.add(target);
+  // the butterfly needle
+  const needle = new THREE.Group(); scene.add(needle);
+  const steel = M(0xcfd6dc, { metalness: .8, roughness: .25 }), wings = M(kind === "blood" ? 0x2fa85a : 0xf08ab8);
+  const shaft = new THREE.Mesh(G(new THREE.CylinderGeometry(.008, .008, .34, 8)), steel); shaft.position.y = -.17; needle.add(shaft);
+  const hub = new THREE.Mesh(G(new THREE.CylinderGeometry(.035, .035, .12, 12)), wings); hub.position.y = .03; needle.add(hub);
+  for (const s of [-1, 1]) { const w = new THREE.Mesh(G(new THREE.BoxGeometry(.18, .012, .09)), wings); w.position.set(s * .1, .02, 0); w.rotation.z = s * .25; needle.add(w); }
+  const line = new THREE.Mesh(G(new THREE.CylinderGeometry(.012, .012, .6, 8)), M(0xe8eef0, { transparent: true, opacity: .75 })); line.position.y = .38; needle.add(line);
+  needle.rotation.z = -.35; needle.position.set(0, 1.05, 0); needle.visible = false;
+  // the tube (blood) with its red fill, or the IV cannula's pink hub
+  const tube = new THREE.Group(); tube.position.set(.75, .42, .62); tube.visible = false; scene.add(tube);
+  const glass = new THREE.Mesh(G(new THREE.CylinderGeometry(.075, .075, .6, 16, 1, true)), M(0xdfeef2, { transparent: true, opacity: .35, side: THREE.DoubleSide })); tube.add(glass);
+  const cap = new THREE.Mesh(G(new THREE.CylinderGeometry(.085, .085, .1, 16)), M(0xc0322a)); cap.position.y = .34; tube.add(cap);
+  const blood = new THREE.Mesh(G(new THREE.CylinderGeometry(.068, .068, 1, 16)), M(0x8a0c14, { roughness: .3 })); blood.scale.y = .001; blood.position.y = -.3; tube.add(blood);
+  const mark = new THREE.Mesh(G(new THREE.CylinderGeometry(.079, .079, .012, 16)), M(0x1f9d55, { emissive: 0x1f9d55, emissiveIntensity: .6 })); mark.position.y = .1; tube.add(mark); // the fill line
+  const fit = () => { const r = stage.getBoundingClientRect(); R.setSize(Math.max(50, r.width), Math.max(50, r.height), false); cam.aspect = r.width / Math.max(1, r.height); const far = cam.aspect < 1 ? 3.9 : 2.9; cam.position.set(.15, far * .75, far * .82); cam.lookAt(.15, .25, .05); cam.updateProjectionMatrix(); };
+  fit(); addEventListener("resize", fit);
+  // ---- the three steps ----
   function go(ph) {
-    st.phase = ph; stretchBtn.hidden = ph !== "aim"; actBtn.hidden = ["palp", "desi", "dry", "aim"].includes(ph); progress();
-    if (ph === "stau") { st.tight = 0; actBtn.textContent = "🎗️ Halten = Stauschlauch zuziehen"; say("Stauschlauch anlegen: gedrückt halten zum Zuziehen. Loslassen im grünen Bereich. Fest genug für die Venen, locker genug für den Puls."); }
-    if (ph === "palp") say("Die Venen füllen sich. Tippe auf die dickste, geradeste Vene. Nicht auf die Sehne. Nicht auf den Knochen.");
-    if (ph === "desi") { st.rub = 0; say("Desinfizieren: wische mit dem Finger ein paar Mal über die markierte Stelle."); }
-    if (ph === "aim") say("Rollvene! Erst die Haut spannen (✋), damit sie stillhält. Dann genau auf die Vene tippen.");
-    if (ph === "tubes") { st.tube = 0; st.fill = 0; actBtn.textContent = "🧪 Röhrchen wechseln"; say("Blut läuft! Wechsle das Röhrchen, wenn es bis zur Linie voll ist. Zu früh: halbleer, das Labor lehnt ab."); }
-    if (ph === "lose") { actBtn.textContent = "🔓 Stau lösen"; say(kind === "blood" ? "Alle Röhrchen voll. Jetzt zuerst den Stau lösen. Sonst spritzt es gleich." : "Die Kanüle sitzt. Stau lösen, bevor du den Mandrin ziehst."); }
-    if (ph === "fix") { actBtn.textContent = kind === "blood" ? "🩹 Stau lösen, Nadel raus, Pflaster" : "🩹 Stau lösen, Stopfen, Pflaster"; say("Fast geschafft. Ein letzter Handgriff: erst den Stau lösen, dann " + (kind === "blood" ? "Nadel raus." : "Mandrin raus.")); }
+    st.phase = ph; progress(); foot();
+    if (ph === "stau") { act.textContent = "🎗️ Stauen"; say("Erst stauen: Tipp auf den Knopf. Dann stehen die Venen stramm."); talk(patLine); }
+    if (ph === "stich") { act.textContent = kind === "blood" ? "💉 Pieks!" : "💉 Pieks!"; needle.visible = true; target.visible = true; st.t = 0; say("Die Nadel pendelt über dem Arm. Tipp, wenn sie genau über dem grünen Kreis ist."); }
+    if (ph === "fill") { act.textContent = kind === "blood" ? "✋ Stopp!" : "➡️ Kanüle rein"; if (kind === "blood") { tube.visible = true; st.fill = 0; say("Es läuft! Tipp auf Stopp, wenn das Röhrchen bis zum grünen Strich voll ist."); } else say("Flashback! Jetzt die Plastikkanüle in die Vene schieben: ein Tipp."); }
   }
-  stretchBtn.addEventListener("pointerdown", ev => { ev.preventDefault(); st.stretchUntil = performance.now() + 3500; sfx.tick(); stretchBtn.classList.add("on"); say("Haut gespannt. Die Vene liegt still. Jetzt tippen!"); });
-  let rubLast = null;
-  cv.addEventListener("pointermove", ev => {
-    if (st.phase !== "desi" || !(ev.buttons || ev.pressure > 0)) return; const r = cv.getBoundingClientRect(), x = (ev.clientX - r.left) * dpr, y = (ev.clientY - r.top) * dpr, [sx, sy] = veinPt(st.site);
-    if (Math.hypot(sx - x, sy - y) > 95 * dpr) { rubLast = null; return; }
-    if (rubLast) st.rub += Math.hypot(x - rubLast[0], y - rubLast[1]); rubLast = [x, y];
-    if (st.rub > 220 * dpr) { st.desiUntil = performance.now() + (easy ? 900 : 1300); st.desiT = 3; st.i = 4; sfx.spray && sfx.spray(); go("dry"); say("Gut. Jetzt einwirken lassen. Nicht mehr anfassen!"); }
-  });
-  cv.addEventListener("pointerup", () => { rubLast = null; });
-  cv.addEventListener("pointerdown", ev => {
-    const r = cv.getBoundingClientRect(), x = (ev.clientX - r.left) * dpr, y = (ev.clientY - r.top) * dpr;
-    if (st.phase === "dry") { st.wrong++; sfx.knock(); st.desiT = 0; go("desi"); say("Angefasst! Jetzt ist es wieder unsteril. Nochmal wischen und dann Finger weg.", true); foot(); return; }
-    if (st.phase === "desi") { rubLast = [x, y]; return; }
-    let best = 1e9, bt = 0; for (let t = .12; t <= .88; t += .01) { const [px, py] = veinPt(t); const d = Math.hypot(px - x, py - y); if (d < best) { best = d; bt = t; } }
-    if (st.phase === "palp") {
-      const other = veins().filter(v => !v.main).some(v => { for (let t = .1; t <= .9; t += .02) { const [px, py] = bez(v.p, t); if (Math.hypot(px - x, py - y) < 12 * dpr) return true; } return false; });
-      if (best < 32 * dpr) { st.site = bt; st.i = 3; sfx.tick(); go("desi"); say("Da. Prall, elastisch, gerade. Jetzt wisch mit dem Finger ein paar Mal drüber: desinfizieren."); }
-      else if (other) { st.wrong++; sfx.knock(); say(pick(["Die ist zu dünn. Da passt keine 20 G rein.", "Gabelung. Da rollt sie dir weg.", "Zu nah am Handgelenk. Da schmerzt es und die Kanüle knickt ab."]), true); foot(); }
-      else { st.wrong++; sfx.knock(); say(pick(["Das ist eine Sehne.", "Das ist der Knochen. Der Patient sagt „Au“.", "Da ist nichts. Zumindest nichts Venöses."]), true); foot(); }
-    } else if (st.phase === "aim") {
-      const [px, py] = veinPt(st.site), near = Math.hypot(px - x, py - y) < 26 * dpr, onVein = Math.abs(py - y) < 8 * dpr;
-      if (near && onVein) { go("angle"); actBtn.textContent = "💉 Einstechen"; st.ang = 0; sfx.tick(); say("Gut gezielt. Jetzt der Winkel: flach, 15 bis 30 Grad. Tippe im grünen Bereich."); }
-      else if (near) { st.wrong++; sfx.knock(); say(performance.now() < st.stretchUntil ? "Knapp daneben. Die Vene liegt still, ziel genauer." : "Die Vene ist weggerollt. Erst die Haut spannen (✋), dann zielen.", true); foot(); }
-      else { st.wrong++; sfx.knock(); say("Nicht da: an der Stelle, die du getastet hast.", true); foot(); }
-    }
-  });
-  // puncture: angle, then advance in the cross-section until the flashback, then thread the plastic cannula
   const press = ev => {
-    ev.preventDefault();
-    if (st.phase === "stau") { st.holding = true; st.holdT0 = performance.now(); return; }
-    if (st.phase === "tubes") {
-      if (st.fill < .68) { st.wrong++; foot(); sfx.knock(); say(pick(["Zu früh. Halbvoll. Das Labor schickt es zurück mit dem Vermerk „Bitte nochmal, aber richtig“.", "Das Röhrchen ist halb leer. Oder halb voll. Das Labor ist Pessimist."]), true); st.fill = 0; return; }
-      st.tubesOk++; st.tube++; st.fill = 0; sfx.tick(); if (st.tube >= TUBES) return go("fix");
-      say("Röhrchen 1 voll (Serum). Eins noch: EDTA!"); return;
-    }
-        if (st.phase === "fix") { st.stau = false; st.needle = st.kind === "blood" ? null : "cannula"; st.fixed = true; st.i = 7; return finish(true); }
-    if (st.phase === "angle") {
-      const a = st.ang;
-      if (a >= 10 && a <= 35) { go("advance"); st.depth = 0; actBtn.textContent = "Halten = Nadel vorschieben"; sfx.tick(); say("In der Haut. Langsam vorschieben, bis Blut in der Kammer erscheint, dann SOFORT loslassen."); }
-      else if (a > 35) failPuncture("Zu steil. Durch die Vene durchgestochen. Ein Hämatom blüht auf wie eine Aubergine.");
-      else { st.wrong++; foot(); sfx.knock(); say("Zu flach, die Nadel schiebt sich nur unter der Haut entlang. Nochmal ansetzen.", true); }
-    } else if (st.phase === "advance" || st.phase === "thread") st.holding = true;
-  };
-  const release = () => {
-    if (!st.holding) return; st.holding = false;
-    if (st.phase === "stau") {
-      if (st.tight >= .42 && st.tight <= .92) { st.stau = true; sfx.tick(); return go("palp"); }
-      st.wrong++; foot(); sfx.knock();
-      say(st.tight < .42 ? "Zu locker. Die Venen bleiben flach wie das Budget. Nochmal, fester." : "Zu fest! Die Hand wird lila, der Puls ist weg. Lockern und nochmal.", true); st.tight = 0; return;
-    }
-    if (st.phase === "advance") {
-      if (st.depth >= lumen.a && st.depth <= lumen.b) { sfx.ding(); st.needle = "in";
-        if (st.kind === "blood") return go("tubes");
-        go("thread"); st.thread = 0; actBtn.textContent = "Halten = Plastikkanüle vorschieben"; say("Flashback! Nadel festhalten. Jetzt die Plastikkanüle über die Nadel in die Vene schieben, ganz bis zum Ansatz."); }
-      else if (st.depth < lumen.a) say("Noch kein Blut in der Kammer. Weiter vorschieben (halten).");
-    } else if (st.phase === "thread") {
-      if (st.thread >= .8) { st.needle = "in"; sfx.ding(); go("fix"); }
-      else say("Die Kanüle steckt erst halb. Weiter schieben (halten), sonst rutscht sie raus.");
+    ev.preventDefault(); if (st.over || st.dive > 0) return;
+    if (st.phase === "stau") { band.visible = true; st.snap = 1; st.veinUp = 0; sfx.slap ? sfx.slap() : sfx.knock(); boom("SCHNALZ!", "blue"); talk(pick(["„Au! Das war der Gurt, oder?“", "„Fester! Ich spür noch was.“", "„Meine Venen haben sich gerade alle gemeldet.“"])); return setTimeout(() => go("stich"), 650); }
+    if (st.phase === "stich") { const hit = Math.abs(needle.position.x - tx) < (easy ? .13 : .1); st.dive = 1; st.diveHit = hit; return; }
+    if (st.phase === "fill") {
+      if (kind === "iv") { st.cannula = 1; sfx.ding(); boom("SITZT!", "good"); return finish(true); }
+      if (st.fill < .62) { boom("NOCH NICHT!", "warn"); say("Noch nicht! Das Labor will mehr als einen Schluck.", true); return; }
+      sfx.ding(); boom(st.fill > .8 && st.fill < 1.05 ? "PERFEKT!" : "PASST!", "good"); return finish(true);
     }
   };
-  actBtn.addEventListener("pointerdown", press); addEventListener("pointerup", release); addEventListener("pointercancel", release);
-  function failPuncture(text) {
-    sfx.knock(); st.wrong++; if (st.site != null) st.bruise.push(veinPt(st.site));
-    if (st.tries >= 2) { say(text + " Zwei Versuche, Schluss. So ist die Regel.", true); return finish(false); }
-    st.tries++; st.site = null; st.i = 2; st.desiT = 0; st.desiUntil = 0; st.needle = null; go("palp");
-    say(text + " Tupfer drauf. Neue Nadel, neue Stelle: nochmal tasten.", true); foot();
+  act.addEventListener("pointerdown", press);
+  const MISS = ["„Autsch! Das war mein Lieblingsarm.“", "„Daneben. Ich hab doch gesagt: Rollvenen!“", "„Aus dem Nebenbett: Ich hätt's getroffen.“", "„Machen Sie das zum ersten Mal?“ – „Nein.“ – „Sieht aber so aus.“"];
+  function landed() {
+    if (st.diveHit) { st.stuck = true; st.dive = Math.min(st.dive, .5); sfx.tick(); boom("PIEKS!", "good"); talk(pick(["„Hab gar nichts gemerkt!“ (Etwas blass um die Nase.)", "„War's das schon? Ich hatte mich auf Schreien eingestellt.“", "„Oh. Sie können das ja.“"])); setTimeout(() => go("fill"), 500); return; }
+    st.miss++; foot(); sfx.knock(); boom("DANEBEN!", "bad"); talk(pick(MISS)); say("Daneben. Neue Nadel, nochmal. Genau über dem grünen Kreis tippen.", true);
+    if (st.miss >= 3) { say("Dreimal daneben. Schwester Ayşe übernimmt. Sie trifft im ersten Versuch. Ohne hinzusehen.", true); return finish(false); }
   }
-  let last = performance.now();
-  function loop(now) {
-    if (!ov.isConnected) return; const rdt = Math.min(.5, (now - last) / 1000), dt = Math.min(.1, rdt); last = now; st.t += dt;
-    if (st.desiT > 0) st.desiT = Math.max(0, (st.desiUntil - now) / 1000); // wall-clock, so slow frames don't stretch it
-    if (stretchBtn.classList.contains("on") && now > st.stretchUntil) { stretchBtn.classList.remove("on"); if (st.phase === "aim") say("Der Daumen ist abgerutscht. Die Vene rollt wieder. Nochmal spannen."); }
-    if (st.phase === "angle") { st.ang += st.angDir * dt * (easy ? 18 : 24); if (st.ang > 50) { st.ang = 50; st.angDir = -1; } if (st.ang < 0) { st.ang = 0; st.angDir = 1; } }
-    if (st.phase === "advance" && st.holding) { st.depth += dt * (easy ? .2 : .24); if (st.depth > lumen.b) { st.holding = false; failPuncture("Zu weit vorgeschoben. Durch die Hinterwand der Vene. Es wird blau. Sehr blau."); } }
-    if (st.phase === "thread" && st.holding) { st.thread = Math.min(1, st.thread + dt * .8); }
-    if (st.phase === "stau" && st.holding) { st.tight = Math.min(1.2, (now - st.holdT0) / 1000 * (easy ? .34 : .42)); if (st.tight >= 1.2) release(); } // wall clock: slow frames do not slow the band
-    if (st.phase === "tubes") { st.fill += rdt * (easy ? .4 : .48); if (st.fill > 1.45) { st.wrong++; foot(); st.tubesOk++; st.tube++; st.fill = 0; say("Eingeschlafen? Das Röhrchen ist längst voll, der Patient wird etwas blass. Weiter!", true); if (st.tube >= TUBES) go("fix"); } }
-    if (st.phase === "dry" && st.desiT <= 0) { go("angle"); actBtn.textContent = "💉 Einstechen"; st.ang = 0; say("Desinfiziert. Jetzt einstechen: flach, 10 bis 35 Grad. Tippe im grünen Bereich."); }
-    draw(); requestAnimationFrame(loop);
-  }
-  requestAnimationFrame(loop); go("stau");
-  const skinGrad = (x0, y0, x1, y1) => { const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, "#d9a585"); gr.addColorStop(.25, "#f1c9a5"); gr.addColorStop(.6, "#f6d3b2"); gr.addColorStop(1, "#cf9a78"); return gr; };
-  function drawArm(W, H) {
-    g.fillStyle = "#dfe8e4"; g.fillRect(0, 0, W, H);
-    g.fillStyle = "#e9efe9"; g.fillRect(0, H * .86, W, H * .14); // the drape under the arm
-    // forearm (narrowing to the wrist), hand at the right
-    g.fillStyle = skinGrad(0, H * .22, 0, H * .86);
-    g.beginPath(); g.moveTo(-10, H * .2); g.bezierCurveTo(W * .3, H * .17, W * .6, H * .24, W * .82, H * .3); g.lineTo(W * .82, H * .76); g.bezierCurveTo(W * .6, H * .8, W * .3, H * .86, -10, H * .86); g.closePath(); g.fill();
-    // palm up: the heel of the hand, four fingers to the right, the thumb along the top
-    g.beginPath(); g.ellipse(W * .87, H * .53, W * .075, H * .25, 0, 0, 7); g.fill();
-    for (let i = 0; i < 4; i++) { const fy = H * (.4 + i * .085); g.beginPath(); g.roundRect ? g.roundRect(W * .9, fy - H * .035, W * .14, H * .07, H * .035) : g.rect(W * .9, fy - H * .035, W * .14, H * .07); g.fill(); }
-    g.beginPath(); g.ellipse(W * .9, H * .27, W * .06, H * .05, -.4, 0, 7); g.fill();
-    g.strokeStyle = "rgba(150,95,70,.3)"; g.lineWidth = 1.2 * dpr; g.beginPath(); g.moveTo(W * .84, H * .4); g.quadraticCurveTo(W * .9, H * .5, W * .86, H * .66); g.stroke(); // palm crease
-    g.strokeStyle = "rgba(150,95,70,.35)"; g.lineWidth = 1.5 * dpr; for (const k of [.81, .835]) { g.beginPath(); g.moveTo(W * k, H * .32); g.quadraticCurveTo(W * (k - .01), H * .53, W * k, H * .74); g.stroke(); } // wrist creases
-    g.strokeStyle = "rgba(255,240,225,.35)"; g.lineWidth = 6 * dpr; g.beginPath(); g.moveTo(W * .5, H * .47); g.lineTo(W * .8, H * .5); g.stroke(); // tendons
-    // veins: faint without the tourniquet, bulging and darker with it
-    for (const v of veins()) {
-      const [a, b, c, d] = v.p.map(([x, y]) => [x, y + (v.main ? rollOff() : 0)]);
-      const wv = (st.stau ? 8 : 4.5) * v.w * dpr;
-      g.lineCap = "round"; g.strokeStyle = st.stau ? "rgba(52,78,150,.55)" : "rgba(90,110,170,.2)"; g.lineWidth = wv;
-      g.beginPath(); g.moveTo(a[0], a[1]); g.bezierCurveTo(b[0], b[1], c[0], c[1], d[0], d[1]); g.stroke();
-      if (st.stau) { g.strokeStyle = "rgba(255,235,220,.35)"; g.lineWidth = wv * .25; g.beginPath(); g.moveTo(a[0], a[1] - wv * .25); g.bezierCurveTo(b[0], b[1] - wv * .25, c[0], c[1] - wv * .25, d[0], d[1] - wv * .25); g.stroke(); }
-    }
-    for (const [bx, by] of st.bruise) { const gr = g.createRadialGradient(bx, by, 2, bx, by, 26 * dpr); gr.addColorStop(0, "rgba(90,40,110,.6)"); gr.addColorStop(1, "rgba(90,40,110,0)"); g.fillStyle = gr; g.beginPath(); g.arc(bx, by, 26 * dpr, 0, 7); g.fill(); }
-    if (st.stau) { g.fillStyle = "#3a6ad0"; g.fillRect(W * .1, H * .17, 14 * dpr, H * .7); g.fillStyle = "#2a4aa0"; g.fillRect(W * .1 - 6 * dpr, H * .15, 26 * dpr, 12 * dpr); }
-    if (st.phase === "aim" && performance.now() < st.stretchUntil && st.site != null) { const [x, y] = veinPt(st.site); g.fillStyle = "rgba(240,190,160,.9)"; g.beginPath(); g.ellipse(x + 46 * dpr, y + 4 * dpr, 16 * dpr, 11 * dpr, 0, 0, 7); g.fill(); g.strokeStyle = "rgba(150,95,70,.5)"; g.lineWidth = 1 * dpr; for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(x + 12 * dpr + i * 7 * dpr, y - 8 * dpr); g.lineTo(x + 12 * dpr + i * 7 * dpr, y + 10 * dpr); g.stroke(); } } // your thumb stretching the skin
-    if (st.site != null) {
-      const [x, y] = veinPt(st.site);
-      if (st.desiT > 0 || st.i >= 4) { g.fillStyle = st.desiT > 0 ? "rgba(200,230,255,.55)" : "rgba(220,200,160,.22)"; g.beginPath(); g.ellipse(x, y, 34 * dpr, 24 * dpr, 0, 0, 7); g.fill(); }
-      if (st.desiT > 0) { g.strokeStyle = "#1f7a8c"; g.lineWidth = 4 * dpr; g.beginPath(); g.arc(x, y - 44 * dpr, 12 * dpr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * st.desiT / 3); g.stroke(); g.fillStyle = "#1f7a8c"; g.font = `700 ${11 * dpr}px ${SF}`; g.textAlign = "center"; g.fillText("Einwirkzeit", x, y - 62 * dpr); }
-      if (!st.needle && st.phase !== "aim") { g.strokeStyle = "#c0322a"; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(x, y, 6 * dpr, 0, 7); g.stroke(); }
-      if (st.phase === "aim") { g.strokeStyle = "rgba(192,50,42,.9)"; g.setLineDash([4 * dpr, 4 * dpr]); g.lineWidth = 2 * dpr; g.beginPath(); g.arc(veinPt(st.site)[0], veinPt(st.site)[1] - rollOff(), 22 * dpr, 0, 7); g.stroke(); g.setLineDash([]); }
-      if (st.needle) { // the cannula from above: catheter in the vein, pink hub, plaster when fixed
-        g.save(); g.translate(x, y); g.rotate(-.12); g.fillStyle = "#e8e8ec"; g.fillRect(-26 * dpr, -2 * dpr, 30 * dpr, 4 * dpr); g.fillStyle = "#ff8ab8"; g.fillRect(4 * dpr, -8 * dpr, 22 * dpr, 16 * dpr); g.fillStyle = "#ffb3d0"; g.fillRect(10 * dpr, -14 * dpr, 10 * dpr, 6 * dpr);
-        if (st.needle === "in") { g.fillStyle = "#aab"; g.fillRect(26 * dpr, -2 * dpr, 30 * dpr, 4 * dpr); g.fillStyle = "#b01a1a"; g.beginPath(); g.arc(40 * dpr, 0, 4 * dpr, 0, 7); g.fill(); }
-        if (st.fixed || st.i >= 7) { g.fillStyle = "rgba(255,255,255,.88)"; g.fillRect(-6 * dpr, -18 * dpr, 34 * dpr, 36 * dpr); g.fillStyle = "#1d2622"; g.font = `700 ${8 * dpr}px ${SF}`; g.textAlign = "center"; g.fillText(fmtTime(run.minutes), 11 * dpr, 14 * dpr); }
-        g.restore();
-      }
-    }
-  }
-  function drawSection(W, H) {
-    // cross-section along the needle: skin, fat, the vein with its walls, deep tissue
-    const sk = H * .24, D = H * .82 - sk, ve = sk + lumen.a * D, vh = (lumen.b - lumen.a) * D; // the vein sits exactly where the tip finds blood
-    g.fillStyle = "#dfe8e4"; g.fillRect(0, 0, W, sk);
-    g.fillStyle = "#e2a689"; g.fillRect(0, sk, W, H * .05);
-    g.fillStyle = "#f3d9a0"; g.fillRect(0, sk + H * .05, W, H - sk);
-    g.fillStyle = "#c98a7a"; g.fillRect(0, H * .82, W, H * .18);
-    g.fillStyle = "#4a5aa0"; g.fillRect(0, ve - 3 * dpr, W, vh + 6 * dpr); g.fillStyle = "#7a1420"; g.fillRect(0, ve, W, vh);
-    g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(0, ve + 2 * dpr, W, 3 * dpr);
-    g.fillStyle = "#1d2622"; g.font = `700 ${11 * dpr}px ${SF}`; g.textAlign = "left"; g.fillText("Haut", 8 * dpr, sk + 14 * dpr); g.fillText("Vene", 8 * dpr, ve + vh / 2 + 4 * dpr); g.fillText("Hinterwand", 8 * dpr, ve + vh + 16 * dpr);
-    // the needle enters at the skin and travels along the chosen angle; depth 0..1 maps from skin to below the vein
-    const ang = Math.max(10, Math.min(35, st.ang || 22)) * Math.PI / 180, ey = sk;
-    const back = Math.min(sk / Math.sin(ang) * .85, 130 * dpr), ex = Math.max(W * .3, Math.cos(ang) * back + 40 * dpr);
-    const dep = st.depth * D / Math.sin(ang), tipX = ex + Math.cos(ang) * dep, tipY = ey + Math.sin(ang) * dep;
-    const hx = ex - Math.cos(ang) * back, hy = ey - Math.sin(ang) * back;
-    g.strokeStyle = "#b8bec4"; g.lineWidth = 3 * dpr; g.beginPath(); g.moveTo(hx, hy); g.lineTo(tipX, tipY); g.stroke();
-    if (st.phase === "thread" || st.needle) { const tl = dep * (.55 + .4 * st.thread); g.strokeStyle = "#ff8ab8"; g.lineWidth = 6 * dpr; g.beginPath(); g.moveTo(hx + Math.cos(ang) * 30 * dpr, hy + Math.sin(ang) * 30 * dpr); g.lineTo(ex + Math.cos(ang) * tl, ey + Math.sin(ang) * tl); g.stroke(); }
-    const flash = st.depth >= lumen.a; g.fillStyle = "#ff8ab8"; g.fillRect(hx - 22 * dpr, hy - 12 * dpr, 30 * dpr, 24 * dpr); g.fillStyle = flash ? "#b01020" : "rgba(255,255,255,.7)"; g.fillRect(hx - 16 * dpr, hy - 6 * dpr, 18 * dpr, 12 * dpr);
-    g.fillStyle = flash ? "#b01020" : "#1d2622"; g.font = `800 ${12 * dpr}px ${SF}`; g.textAlign = "left"; g.fillText(flash ? (st.phase === "thread" ? "Flashback · Kanüle schieben" : "FLASHBACK!") : "Kammer leer", Math.max(6 * dpr, hx - 20 * dpr), Math.max(14 * dpr, hy - 18 * dpr));
-    if (st.phase === "thread") { const bx = W * .62, by = H * .1, bw = W * .32; g.fillStyle = "#1d2622"; g.font = `700 ${11 * dpr}px ${SF}`; g.fillText("Plastikkanüle", bx, by - 5 * dpr); g.fillStyle = "rgba(29,38,34,.85)"; g.fillRect(bx, by, bw, 12 * dpr); g.fillStyle = st.thread >= .85 ? "#1f9d55" : "#ff8ab8"; g.fillRect(bx, by, bw * st.thread, 12 * dpr); g.fillStyle = "#fff"; g.fillRect(bx + bw * .85, by - 3 * dpr, 2 * dpr, 18 * dpr); }
-  }
-  function drawAngle(W, H) {
-    const cx = W * .5, cy = H * .3, R = Math.min(W * .22, H * .24);
-    g.fillStyle = "rgba(29,38,34,.85)"; g.beginPath(); g.roundRect ? g.roundRect(cx - R - 14 * dpr, cy - R - 10 * dpr, 2 * R + 28 * dpr, R + 24 * dpr, 10 * dpr) : g.rect(cx - R, cy - R, 2 * R, R); g.fill();
-    const toA = d => Math.PI + d * Math.PI / 180 * 1.8;
-    g.lineWidth = 8 * dpr; g.strokeStyle = "rgba(255,255,255,.18)"; g.beginPath(); g.arc(cx, cy, R * .8, Math.PI, Math.PI * 2); g.stroke();
-    g.strokeStyle = "#1f9d55"; g.beginPath(); g.arc(cx, cy, R * .8, toA(10), toA(35)); g.stroke();
-    const an = toA(st.ang); g.strokeStyle = "#fff"; g.lineWidth = 3 * dpr; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(an) * R * .9, cy + Math.sin(an) * R * .9); g.stroke();
-    g.fillStyle = "#fff"; g.font = `800 ${13 * dpr}px ${SF}`; g.textAlign = "center"; g.fillText(Math.round(st.ang) + "°", cx, cy - 6 * dpr);
-  }
-  function drawGauge(W, H) { // how tight is the tourniquet
-    const x = W * .3, y = H * .06, w = W * .4, h = 14 * dpr;
-    g.fillStyle = "rgba(29,38,34,.85)"; g.fillRect(x - 6 * dpr, y - 6 * dpr, w + 12 * dpr, h + 26 * dpr);
-    g.fillStyle = "#3a4a44"; g.fillRect(x, y, w, h); g.fillStyle = "#1f9d55"; g.fillRect(x + w * .42 / 1.2, y, w * .5 / 1.2, h);
-    g.fillStyle = st.tight > .92 ? "#c0322a" : "#f2b33d"; g.fillRect(x, y + h * .3, w * Math.min(1, st.tight / 1.2), h * .4);
-    g.fillStyle = "#fff"; g.font = `700 ${10 * dpr}px ${SF}`; g.textAlign = "center"; g.fillText(st.tight > .92 ? "ZU FEST" : st.tight >= .42 ? "PASST" : "locker", x + w / 2, y + h + 13 * dpr);
-    if (st.tight > .1) { g.fillStyle = "#3a6ad0"; g.fillRect(W * .1, H * .17, 14 * dpr, H * .7); } // the band on the arm
-    if (st.tight > .92) { g.fillStyle = `rgba(110,40,140,${Math.min(.35, (st.tight - .92) * 1.2)})`; g.fillRect(W * .78, 0, W * .22, H); } // the hand turns purple
-  }
-  function drawTubes(W, H) { // three vacuum tubes on the holder, the current one filling
-    const cols = ["#c0322a", "#8a3ab0", "#1f9d55"], bx = W * .66, by = H * .08, tw = 22 * dpr, th = H * .62;
-    g.fillStyle = "rgba(29,38,34,.85)"; g.fillRect(bx - 10 * dpr, by - 8 * dpr, TUBES * (tw + 12 * dpr) + 8 * dpr, th + 30 * dpr);
-    for (let k = 0; k < TUBES; k++) {
-      const x = bx + k * (tw + 12 * dpr), f = k < st.tube ? 1 : k === st.tube ? Math.min(1.45, st.fill) : 0;
-      g.fillStyle = "rgba(255,255,255,.85)"; g.fillRect(x, by + 10 * dpr, tw, th); g.fillStyle = cols[k]; g.fillRect(x - 2 * dpr, by, tw + 4 * dpr, 12 * dpr);
-      g.fillStyle = "#8a0c14"; const fh = th * Math.min(1, f); g.fillRect(x + 2 * dpr, by + 10 * dpr + th - fh, tw - 4 * dpr, fh);
-      g.strokeStyle = "#1d2622"; g.lineWidth = 1.5 * dpr; g.beginPath(); g.moveTo(x - 3 * dpr, by + 10 * dpr + th * .22); g.lineTo(x + tw + 3 * dpr, by + 10 * dpr + th * .22); g.stroke(); // fill line
-      if (k === st.tube && f >= .68) { g.strokeStyle = "#1f9d55"; g.lineWidth = 3 * dpr; g.strokeRect(x - 3 * dpr, by + 8 * dpr, tw + 6 * dpr, th + 4 * dpr); }
-    }
-    g.fillStyle = "#fff"; g.font = `700 ${10 * dpr}px ${SF}`; g.textAlign = "center"; g.fillText(`${Math.min(TUBES, st.tube + 1)} / ${TUBES}`, bx + TUBES / 2 * (tw + 12 * dpr) - 6 * dpr, by + th + 22 * dpr);
-  }
-  function draw() {
-    const W = cv.width, H = cv.height; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
-    if (st.phase === "advance" || st.phase === "thread") drawSection(W, H);
-    else { drawArm(W, H); if (st.phase === "angle") drawAngle(W, H); if (st.phase === "stau") drawGauge(W, H); if (st.phase === "tubes") drawTubes(W, H);
-      if (st.phase === "desi" && st.site != null) { const [x, y] = veinPt(st.site); g.strokeStyle = "rgba(31,122,140,.8)"; g.setLineDash([5 * dpr, 4 * dpr]); g.lineWidth = 2 * dpr; g.beginPath(); g.arc(x, y, 50 * dpr, 0, 7); g.stroke(); g.setLineDash([]);
-        g.fillStyle = "rgba(31,122,140,.9)"; g.fillRect(x - 40 * dpr, y + 56 * dpr, 80 * dpr * Math.min(1, st.rub / (420 * dpr)), 5 * dpr); }
-    }
-  }
-  ov.cheat = () => finish(true); ov.st = st; ov.lumen = lumen; ov.veinPt = veinPt; ov.dpr = dpr;
   function finish(ok) {
-    if (st.over) return; st.over = true;
-    const lost = lostNow() + (ok ? 0 : 8);
-    removeEventListener("pointerup", release); removeEventListener("pointercancel", release);
-    setTimeout(() => { ov.remove(); run.minutes += lost; clockLoss(lost, "Zugang"); mode = "play"; done(ok, lost, st.wrong); }, ok ? 900 : 1600);
-    if (ok) { say(st.kind === "blood" ? "Drei Röhrchen, beschriftet, ab ins Labor. Der Patient: „Hab gar nichts gemerkt.“ Das sagt nie jemand." : "Sitzt. Gespült, fixiert, beschriftet. Der Patient: „Hab gar nichts gemerkt.“ Das sagt nie jemand.", false); sfx.ding(); ov.querySelector(".iv-card").classList.add("done"); }
+    if (st.over) return; st.over = true; act.disabled = true; st.phase = "done"; progress();
+    if (ok) { const st2 = pick(["🦖 Dino-Pflaster", "🦄 Einhorn-Pflaster", "⭐ Sternchen-Pflaster", "🍕 Pizza-Pflaster"]); say(`${st2} drauf. ${kind === "blood" ? "Röhrchen beschriftet, ab ins Labor." : "Zugang sitzt, gespült, fixiert."} Der Patient strahlt.`); talk(pick(["„Kann ich das Pflaster behalten?“", "„Bestes Stechen meines Lebens. Fünf Sterne.“", "„Erzähl ich meinen Enkeln.“"])); ov.querySelector(".iv-card").classList.add("done"); }
+    setTimeout(() => { removeEventListener("resize", fit); cancelAnimationFrame(raf); try { R.domElement.remove(); for (const d of disp) d.dispose(); } catch (e) {} ov.remove(); const L = lost() + (ok ? 0 : 6); run.minutes += L; clockLoss(L, "Zugang"); mode = "play"; done(ok, L, st.miss); }, ok ? 1500 : 1900);
   }
+  // ---- animate ----
+  let last = performance.now(), raf = 0;
+  function loop(now) {
+    if (!ov.isConnected) return; const rdt = Math.min(.25, (now - last) / 1000); last = now; st.t += rdt; // real time: the needle swings at the same speed on every phone
+    if (st.snap > 0) { st.snap = Math.max(0, st.snap - rdt * 3); band.scale.setScalar(1 + st.snap * .35); }
+    if (band.visible && st.veinUp < 1) { st.veinUp = Math.min(1, st.veinUp + rdt * 1.5); veinMat.opacity = .45 + st.veinUp * .5; for (const v of veins) v.scale.set(1, 1 + st.veinUp * (v.userData.main ? .45 : .25), 1 + st.veinUp * .15); }
+    target.scale.setScalar(1 + Math.sin(st.t * 6) * .12);
+    if (st.phase === "stich" && st.dive <= 0) { const sp = easy ? 1.5 : 1.9; needle.position.x = Math.sin(st.t * sp) * .95 + .1; needle.position.y = 1.05 + Math.sin(st.t * sp * 2) * .03; }
+    if (st.dive > 0) { // down onto the arm, then back up
+      st.dive -= rdt * 2.2; const k = Math.max(0, st.dive); needle.position.y = st.stuck ? .52 : .52 + Math.abs(k - .5) * 1.06;
+      if (st.dive <= .5 && !st.landed) { st.landed = true; landed(); }
+      if (st.dive <= 0) { st.landed = false; needle.position.y = st.stuck ? .52 : 1.05; } // a hit stays in the arm
+    }
+    if (st.phase === "fill" && kind === "blood" && !st.over) { st.fill += rdt * .32; blood.scale.y = Math.max(.001, Math.min(1, st.fill) * .6); blood.position.y = -.3 + blood.scale.y / 2;
+      if (st.fill > 1.15) { boom("ÜBERGELAUFEN!", "warn"); talk("„Krieg ich dafür eine Blutspende-Urkunde?“"); st.miss++; finish(true); } }
+    R.render(scene, cam); raf = requestAnimationFrame(loop);
+  }
+  go("stau"); raf = requestAnimationFrame(loop);
+  ov.st = st; ov.target = target; ov.needle = needle; ov.cheat = () => finish(true);
 }
 function nurseAccessDialog(e) {
   const t = TYPES[e.type], base = { sp: e.person.sp, av: t.av, color: t.color, name: e.name, role: "Pflege · hat dich gefunden" };
