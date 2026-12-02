@@ -489,7 +489,7 @@ function makePerson(sp) {
   const fine = Q.detail >= 2 && !sp.lowDetail && !sp.ghost && !sp.shadowFig; // "Hoch" and "Top": fingers with joints, creases in the clothes, a face that shows more
   if (fine) for (const c of cloth) { const m = M(c); if (m.map && !m.bumpMap) { m.bumpMap = m.map; m.bumpScale = .0012; m.roughness = .9; m.needsUpdate = true; } }
   const add = (geo, c, sx, sy, sz, x, y, z, parent = body) => { const m = mesh(geo, M(c), sx, sy, sz); m.position.set(x, y, z); parent.add(m); return m; };
-  const shade = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex(), warm = c => new THREE.Color(c).lerp(new THREE.Color(0xe07a6a), .14).getHex();
+  const shade = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex(), warm = c => new THREE.Color(c).lerp(new THREE.Color(0xe07a6a), .14).getHex(), blush = c => new THREE.Color(c).lerp(new THREE.Color(0xe07a6a), .06).getHex();
   const build = sp.build || "normal";
   const tw = { muscle: .62, big: .5, thin: .36, kid: .3 }[build] || .42;
   const td = { muscle: .36, big: .34, thin: .22, kid: .2 }[build] || .25;
@@ -551,8 +551,7 @@ function makePerson(sp) {
   add(GEO.taper, skin, .05, .1, .05, 0, 1.56, 0);
   const head = new THREE.Group(); head.position.set(0, 1.67, 0); body.add(head);
   add(GEO.ball, skin, .112, .132, .118, 0, .005, 0, head);
-  add(GEO.ball, skin, .083, .07, .085, 0, -.072, .028, head);
-  if (!sp.ghost && !sp.shadowFig) for (const sx of [-1, 1]) add(GEO.ball, warm(skin), .03, .024, .02, sx * .06, -.028, .084, head);
+  add(GEO.ball, skin, .086, .07, .078, 0, -.07, .016, head); // the jaw: under the face, not in front of it
   const mood = sp.mood || pick(["neutral", "neutral", "tired", "smile", "angry", "worried"]), eyeC = sp.eye || pick([0x4a6fa5, 0x5a3a22, 0x3a6a4a, 0x2a2420, 0x6a8aa0]);
   sp.mood = mood; sp.eye = eyeC;
   const face = { brows: [], lids: [], corners: [], up: null, lo: null, o: null, tired: mood === "tired" || !!sp.coat };
@@ -573,9 +572,9 @@ function makePerson(sp) {
     } else add(GEO.ball, 0x222233, .02, .025, .01, sx * .042, .015, .108, head);
   }
   if (!sp.ghost && !sp.shadowFig) {
-    add(GEO.ball, skin, .011, .03, .014, 0, .03, .112, head);
-    const nose = add(GEO.taper, skin, .019, .045, .023, 0, .012, .118, head); nose.rotation.x = .25;
-    add(GEO.ball, shade(skin, .9), .02, .011, .012, 0, -.022, .121, head);
+    add(GEO.ball, skin, .009, .016, .01, 0, .022, .114, head); // a short bridge between the eyes
+    const nose = add(GEO.taper, skin, .016, .032, .02, 0, .0, .118, head); nose.rotation.x = .3;
+    add(GEO.ball, shade(skin, .93), .017, .01, .011, 0, -.02, .121, head);
     const lipC = sp.pose === "zombie" ? 0x5a2a2a : warm(shade(skin, .82));
     face.up = add(GEO.ball, lipC, .026, .007, .008, 0, -.052, .115, head); face.lo = add(GEO.ball, warm(shade(skin, .9)), .022, .008, .008, 0, -.063, .113, head);
     for (const sx of [-1, 1]) { const c = add(GEO.ball, shade(lipC, .75), .012, .006, .007, sx * .028, -.05, .111, head); c.userData.sx = sx; face.corners.push(c); }
@@ -587,16 +586,17 @@ function makePerson(sp) {
       for (const sx of [-1, 1]) add(GEO.box, 0x1a1414, .03, .0035, .004, sx * .041, .0255, .1135, head);
     }
     if (!sp.lowDetail) { // nostrils, chin, lashes, ear lobes, and on some a five-o'clock shadow
-      for (const sx of [-1, 1]) { add(GEO.ball, shade(skin, .5), .006, .005, .004, sx * .009, -.027, .126, head); add(GEO.ball, shade(skin, .92), .012, .014, .01, sx * .114, -.035, .004, head); }
-      add(GEO.ball, shade(skin, .97), .045, .028, .035, 0, -.098, .074, head);
+      for (const sx of [-1, 1]) { add(GEO.ball, shade(skin, .72), .0045, .0035, .003, sx * .008, -.026, .127, head); add(GEO.ball, shade(skin, .92), .012, .014, .01, sx * .114, -.035, .004, head); }
+      add(GEO.ball, shade(skin, .96), .036, .02, .022, 0, -.104, .062, head);
       if (["long", "bun"].includes(sp.hairStyle)) for (const sx of [-1, 1]) add(GEO.box, 0x1a1414, .028, .004, .004, sx * .041, .027, .112, head);
       if (sp.stubble ?? (["short", "baldSides", "messy", "spiky"].includes(sp.hairStyle) && !sp.beard && (skin * 7) % 3 === 0)) { const st = add(GEO.ball, 0x2a2420, .088, .06, .05, 0, -.075, .07, head); st.material = st.material.clone(); st.material.transparent = true; st.material.opacity = .22; }
     }
   }
   const hs = sp.hairStyle || "short", hc = sp.hair || 0x333333;
-  if (["short", "messy", "long", "bun", "spiky"].includes(hs)) { add(GEO.cap, hc, .122, hs === "messy" ? .15 : .13, .127, 0, .01, -.008, head); const fr = add(GEO.ball, hc, .1, .035, .05, hs === "long" ? -.02 : .015, .088, .07, head); fr.rotation.z = hs === "long" ? .3 : -.2; for (const sx of [-1, 1]) add(GEO.ball, hc, .024, .055, .07, sx * .103, .03, -.025, head); }
+  if (["short", "messy", "long", "bun", "spiky"].includes(hs)) { const cp = add(GEO.cap, hc, .128, hs === "messy" ? .152 : .142, .134, 0, .01, -.012, head); cp.rotation.x = -.48; // tilted back: the hairline sits on the forehead, the back covers the nape
+    const fr = add(GEO.ball, hc, .09, .028, .045, hs === "long" ? -.02 : .015, .108, .066, head); fr.rotation.z = hs === "long" ? .3 : -.2; for (const sx of [-1, 1]) add(GEO.ball, hc, .024, .055, .07, sx * .103, .03, -.025, head); }
   if (hs === "messy") for (let i = 0; i < 5; i++) add(GEO.ball, hc, .045, .04, .045, -.08 + i * .04, .11 + (i % 2) * .02, -.02 + (i % 3) * .03, head);
-  if (hs === "long") add(GEO.box, hc, .24, .3, .07, 0, -.11, -.085, head);
+  if (hs === "long") { add(GEO.ball, hc, .118, .16, .075, 0, -.075, -.07, head); for (const sx of [-1, 1]) add(GEO.ball, hc, .03, .1, .055, sx * .1, -.06, -.02, head); } // falls to the shoulders, round, not a slab
   if (hs === "bun") add(GEO.ball, hc, .06, .06, .06, 0, .09, -.11, head);
   if (hs === "spiky") for (let i = 0; i < 7; i++) { const s2 = add(GEO.spike, hc, 1, 1, 1, -.08 + (i % 4) * .055, .13, -.04 + Math.floor(i / 4) * .06, head); s2.rotation.x = -.3; }
   if (hs === "baldSides") { for (const sx of [-1, 1]) add(GEO.ball, hc, .026, .05, .075, sx * .102, .0, -.03, head); add(GEO.ball, hc, .1, .06, .05, 0, -.005, -.085, head); }

@@ -110,7 +110,7 @@ setTimeout(() => {
 }, 1600);
 
 // ---------- after an update: a small card "Neu in dieser Version" for players who have been here before ----------
-const NEWS = ["💪 Armdrücken: eine kurze Runde (höchstens 14 Sekunden), viel leichter. Timing gewinnt, wild Draufhauen nicht.", "🕯️ Hildegard: Ihre Runde führt oft an dir vorbei, sie hört dich rennen. Zweimal abgelehnt oder einen Auftrag verpasst? Dann hat sie einen Schlüssel fürs Dienstzimmer.", "🖼️ Grafik steht automatisch auf „Top“. Nur wenn dein Gerät es nicht schafft, geht es eine Stufe runter.", "🔊 Weniger Geräusche, dafür neue: Tür, Flüstern, Strom, Donner (nur am Fenster). Die Geisterstimme bleibt."];
+const NEWS = ["🙂 Schönere Gesichter: Die Haare hängen nicht mehr bis in die Augen, kürzere Nasen, keine aufgeklebten Wangen, lange Haare rund statt als Brett.", "💀 Nachts stöhnt jetzt etwas Untotes, manchmal klappern Knochen. Die Geisterstimme bleibt.", "⚡ Stromausfall: Kurzschluss, Funken, der Trafo stirbt. 🚗 Feierabend: Der Motor springt an. 🚪 Leiseres, echteres Türknarren, leiseres Flüstern.", "📢 Neue Durchsagen. Das Controlling hat sie genehmigt. Leider.", "🎬 Die Intros zu den Missionen kommen wieder jedes Mal. Wer sie kennt: Überspringen."];
 function showNews() {
   const seen = store.get("hospital-escape-news"); store.set("hospital-escape-news", GAME_VERSION);
   if (!seen || seen === GAME_VERSION || !store.get("hospital-escape-welcome") || mode !== "title") return;

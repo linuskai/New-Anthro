@@ -169,13 +169,13 @@ function act() {
   } else if (f.type === "locker") { run.flags.add("approbation"); sfx.pick(); showToast("📜", "#f2b33d", "Dein Spind", "Approbationsurkunde, eine alte Banane, 14 Kugelschreiber. Du nimmst die Urkunde.", [good("Approbation")]); updateHud(); }
   else if (f.type === "fuse") {
     if (!run.flags.has("fuse")) { showToast("⚡", "#f2c300", "Sicherungskasten", "Eine Sicherung fehlt. Der Hausmeister hat sicher Ersatz.", []); return; }
-    player.channel = { t: 0, total: 2.6, label: "Einsetzen…", done: () => { run.flags.add("power"); sfx.power(); blackout = 0; applyEnv(true); showToast("💡", "#f2c300", "Strom ist da!", "Licht! Die Tür zum Treppenhaus summt auf. Der Aufzug bleibt natürlich kaputt.", [good("Strom an")]); updateHud(); } };
+    player.channel = { t: 0, total: 2.6, label: "Einsetzen…", done: () => { run.flags.add("power"); blackout = 0; applyEnv(true); showToast("💡", "#f2c300", "Strom ist da!", "Licht! Die Tür zum Treppenhaus summt auf. Der Aufzug bleibt natürlich kaputt.", [good("Strom an")]); updateHud(); } };
   } else if (f.type === "bedhide") {
     player.hidden = !player.hidden;
     if (player.hidden) { sfx.step(); showToast("🛏️", "#9cc6e6", "Unter der Decke", pick(["Du legst dich neben Hr. Brösel und ziehst die Decke hoch. Er sagt: „Na endlich mal ein Arzt, der Zeit hat.“", "Unter der Decke. Der Patient neben dir flüstert: „Ich verrate nichts. Aber ich will morgen Schnitzel.“", "Du bist jetzt Flurbett 24b. Niemand schaut zweimal hin. Flurbetten sind unsichtbar, sagt das Controlling."]), [good("Versteckt")]); }
   } else if (f.type === "cart") { player.hidden = !player.hidden; if (player.hidden) setMsg("Im Wäschewagen. Riecht nach Station 4. Nicht bewegen.", 2.5); }
   else if (f.type === "board") openMC();
-  else if (f.type === "vent") player.channel = { t: 0, total: 2.4, label: "Hebel umlegen…", done: () => { run.flags.add("vent"); sfx.power(); showToast("🌬️", "#7a9a3a", "Operation Frischluft", pick(["Die Lüftung röchelt, hustet, läuft. Zum ersten Mal seit 2017 riecht die Station nach… Station.", "Ein Brummen. Dann ein Luftzug. Ein Gastroenterologe ruft: „Was ist das für ein komischer Geruch?“ Es ist frische Luft."]), [good("Lüftung an")]); updateHud(); } };
+  else if (f.type === "vent") player.channel = { t: 0, total: 2.4, label: "Hebel umlegen…", done: () => { run.flags.add("vent"); showToast("🌬️", "#7a9a3a", "Operation Frischluft", pick(["Die Lüftung röchelt, hustet, läuft. Zum ersten Mal seit 2017 riecht die Station nach… Station.", "Ein Brummen. Dann ein Luftzug. Ein Gastroenterologe ruft: „Was ist das für ein komischer Geruch?“ Es ist frische Luft."]), [good("Lüftung an")]); updateHud(); } };
   else if (f.type === "spa") player.channel = { t: 0, total: 2.2, label: "Entspannen…", done: () => { f.ref.used = true; run.spa++; run.flags.add("spa"); sfx.spa(); showToast("🧖", "#f6c1d4", "Wellness-Liege", "Gurkenscheiben auf den Augen. Du vergisst kurz, dass du Ärztin oder Arzt bist.", gain({ energy: 40, nerves: 1 })); updateHud(); } };
   else if (f.type === "sofa" && run.mode === "night") player.channel = { t: 0, total: 3, label: "Schlafen…", done: () => { f.ref.room.restT = run.minutes + 85; run.minutes += 25; sfx.spa(); showToast("😴", "#2d3f8f", "Powernap", pick(["Du schläfst 25 Minuten. Der Pager schläft nicht. Er wartet nur.", "Du träumst vom Feierabend. Im Traum klingelt das Telefon. Auch in echt.", "Augen zu. Irgendwo flüstert jemand „Kurven…“. Augen wieder auf."]), gain({ energy: 45, nerves: 1 }).concat([{ text: "+25 Min" }])); updateHud(); } };
   else if (f.type === "nighttask") player.channel = { t: 0, total: 3, label: "Versorgen…", task: true, done: () => completeTask() };
@@ -475,7 +475,7 @@ function updateTransports(dt) {
     const nx = tr.x + tr.dir[0] * tr.speed * dt, ny = tr.y + tr.dir[1] * tr.speed * dt;
     if (blockedAt(nx + tr.dir[0] * .9, ny + tr.dir[1] * .9)) tr.dir = [-tr.dir[0], -tr.dir[1]]; else { tr.x = nx; tr.y = ny; }
     if (Math.hypot(player.x - tr.x, player.y - tr.y) < .7 && player.inv <= 0) {
-      player.inv = 2; flash(); sfx.car();
+      player.inv = 2; flash(); sfx.honk();
       const kx = tr.dir[0] || Math.sign(player.x - tr.x) || 1, ky = tr.dir[1] || Math.sign(player.y - tr.y) || 1;
       for (let i = 0; i < 6; i++) { stepAxis(kx * .12, 0); stepAxis(0, ky * .12); }
       player.stun = .6;
@@ -936,15 +936,18 @@ function failTask() {
   updateHud(); checkDeath();
 }
 /* found: they did not look for you all night for nothing. A short talk about the emergency that is none. It changes nothing; that is the point. */
-const NIGHT_PA = ["„Der Besitzer des weißen Kittels in der Kantine wird gebeten, ihn abzuholen. Er bewegt sich. Er hat Hunger.“",
-  "„Der diensthabende Arzt bitte auf alle Stationen. Gleichzeitig. Wer sich teilen kann, bekommt eine Zulage.“",
-  "„Es wurde ein Feierabend gefunden. Er kann an der Pforte abgeholt werden. Er ist aus dem Jahr 2011 und sehr scheu.“",
+const NIGHT_PA = ["„Liebe Nachtschicht: Schlafen ist nicht vorgesehen. Für die Patienten schon. Bitte nicht verwechseln.“",
+  "„Der diensthabende Arzt bitte auf alle Stationen. Gleichzeitig. Wer sich teilen kann, bekommt eine Zulage. Brutto.“",
+  "„Wegen Personalmangel ist der Diensthabende ab sofort für das ganze Haus zuständig. Und das Nachbarhaus. Und den Parkplatz.“",
+  "„Es wurde ein Feierabend gefunden. Er kann an der Pforte abgeholt werden. Er ist von 2011 und sehr scheu.“",
+  "„Das Controlling dankt der Nachtschicht für ihren Einsatz. Es schläft jetzt. Gute Nacht.“",
+  "„Die Kantine hat geöffnet. Von 12:00 bis 12:05 Uhr. Mittags. Gestern.“",
   "„Schwester Hildegard bitte NICHT an die Information. Sie ist schon da. Sie steht hinter der Person, die das hier liest.“",
-  "„Der Mond hat sich in der Notaufnahme angemeldet. Kategorie Grün. Er bittet um ein Bett mit Fenster.“",
-  "„Es ist drei Uhr. Die Uhren im Haus wurden aus Kostengründen gebeten, langsamer zu laufen. Sie haben zugestimmt.“",
-  "„Achtung: Ein Schaf aus Zimmer 9 zählt jetzt die Patienten. Bei 34 schläft es ein. Wir sind bei 33.“",
   "„Der Hintergrunddienst ist erreichbar. Er schläft in einem Schrank im Keller. Klopfen Sie dreimal. Klopfen Sie nicht viermal.“",
-  "„Die Wartenummer 312 wird aufgerufen. Die Wartenummer 312 ist bereits da. Sie steht in jedem Raum gleichzeitig.“",
+  "„Die Uhren im Haus wurden aus Kostengründen gebeten, langsamer zu laufen. Sie haben zugestimmt. Die Nacht dauert jetzt elf Stunden.“",
+  "„Achtung: Ein Schaf aus Zimmer 9 zählt jetzt die Patienten. Bei 34 schläft es ein. Wir sind bei 33.“",
+  "„Die Wartenummer 312 wird aufgerufen. Sie ist bereits da. Sie steht in jedem Raum gleichzeitig.“",
+  "„Gute Nachricht: Ihre Ruhezeit wurde genehmigt. Sie beginnt 07:30 Uhr. Übermorgen.“",
   "„Wir bitten um Verständnis.“ (Mehr kam nicht. Das Mikrofon atmet noch.)"];
 const FOUND_TALKS = {
   Q: [["„Herr Doktor, meine Nase läuft. Aber nur links. Warum nicht rechts?“", ["„Das ist Zufall.“", "„Zufall gibt es nicht. Das hat mein Heilpraktiker gesagt.“ Er hält die rechte Nasenseite zu. Zur Sicherheit."], ["„Soll ich rechts nachsehen?“", "Er dreht dir die rechte Seite zu. Ihr schaut gemeinsam hinein. Da ist nichts. Das beunruhigt ihn am meisten."], ["„Seien Sie froh.“", "„Bin ich nicht.“ Er schlafwandelt beleidigt weiter."]],

@@ -12,7 +12,7 @@ function startStory(m, route, place) {
   newRun(m, lastRoute, lastPlace); loadFloor(run.idx); $("hudClock").textContent = fmtTime(m === "night" ? NIGHT_START - 2 : -20);
   mode = "story"; story = { i: -1, shown: 0, full: "", t: 0, yaw0: player.yaw, lines: m === "night" ? (nightER() ? STORY_NIGHT_ER : STORY_NIGHT) : STORY_OPEN.concat(mission().story) };
   $("story").hidden = false; document.body.classList.add("cine");
-  if (m === "mission" && store.get("hospital-escape-seen-" + lastRoute)) { run.quick = true; story.i = story.lines.length; endStory(); return; }
+  // the intro plays every time; whoever knows it taps „Überspringen“
   storyNext();
   setTimeout(() => $("btnStoryNext").focus({ preventScroll: true }), 50);
 }
@@ -280,8 +280,8 @@ function openSettingsUi(fromTitle) {
 const SND_LIB = [["Unterwegs", [["step", "👣", "Schritt", "Beim Laufen"], ["door", "🚪", "Tür", "Auf und zu"], ["creak", "🚪", "Knarrende Tür", "Nachts, ohne dass jemand drückt"], ["slam", "💥", "Tür knallt", "Irgendwo. Weit weg. Oder nicht."], ["lift", "🛗", "Aufzug", "Ding-dong, Etage erreicht"], ["pick", "🎒", "Aufheben", "Item eingepackt"], ["paper", "📄", "Papier", "Kurve, Befund, Zettel"], ["spray", "🧴", "Spray", "Desinfektion"], ["slip", "🍌", "Ausrutschen", "Gurke, Kortison, Wischwasser"], ["floor", "🧽", "Nasser Boden", "Frisch gewischt"]]],
   ["Gefahr", [["sus", "❓", "Verdacht", "Jemand schaut misstrauisch"], ["spot", "😮‍💨", "Entdeckt", "Ein scharfer Atemzug und ein tiefes Anschwellen"], ["stinger", "🎻", "Schreck", "Wenn jemand plötzlich nah ist"], ["hit", "🥊", "Treffer", "Ein dumpfer Schlag, drei Varianten"], ["knock", "✊", "Daneben", "Fehlversuch, Klopfen"], ["alarm", "🚨", "Alarm", "Reanimation, Feuer"], ["cpr", "❤️", "Herzdruck", "Bei der Reanimation"]]],
   ["Pager & Telefon", [["ring", "📞", "Anruf", "Das Krankenhaus will dich behalten"], ["beep", "📟", "Pager", "Neuer Auftrag"], ["tick", "⏱️", "Ticken", "Zeit läuft"], ["ding", "✅", "Erledigt", "Geschafft"], ["pa", "📢", "Durchsage", "Gong vor jeder Lautsprecherdurchsage"]]],
-  ["Technik", [["zap", "⚡", "Funken", "Strom, Defi, Sicherung"], ["power", "🔌", "Strom an", "Sicherung repariert"], ["powerDown", "🌑", "Stromausfall", "Licht weg"], ["thunder", "🌩️", "Donner", "Gewitter draußen"], ["car", "🚗", "Auto", "Feierabend!"], ["spa", "🧖", "Wellness", "Die Liege"]]],
-  ["Nachts", [["whisper", "🤫", "Flüstern", "Hat da jemand deinen Namen gesagt?"], ["boom", "🕳️", "Grollen", "Etwas Schweres, tief im Keller"], ["pipes", "🔧", "Rohre", "Sie stöhnen, dann ticken sie"], ["thump", "🧱", "Klopfen", "Drei Schläge hinter der Wand"], ["moan", "👻", "Stimme", "Eine Stimme ohne Körper"], ["chime", "🎶", "Spieluhr", "Verstimmt. Jedes Mal etwas langsamer."], ["breath", "🫁", "Atmen", "Ganz nah. Ein. Aus."]]]];
+  ["Technik", [["zap", "⚡", "Funken", "Strom, Defi, Sicherung"], ["powerDown", "🌑", "Stromausfall", "Kurzschluss, Funken, der Trafo stirbt"], ["thunder", "🌩️", "Donner", "Gewitter draußen"], ["car", "🚗", "Auto", "Feierabend! Der Motor springt an"], ["honk", "📯", "Hupe", "Autos bremsen hier nicht"], ["spa", "🧖", "Wellness", "Die Liege"]]],
+  ["Nachts", [["whisper", "🤫", "Flüstern", "Hat da jemand deinen Namen gesagt?"], ["undead", "💀", "Untoter", "Ein Stöhnen aus dem Dunkel, manchmal klappern Knochen"], ["thump", "🧱", "Klopfen", "Drei Schläge hinter der Wand"], ["moan", "👻", "Stimme", "Eine Stimme ohne Körper"], ["chime", "🎶", "Spieluhr", "Verstimmt. Jedes Mal etwas langsamer."], ["breath", "🫁", "Atmen", "Ganz nah. Ein. Aus."]]]];
 function fillSndLib() {
   const g = $("sndGrid"); if (!g || g.childElementCount) return;
   g.innerHTML = SND_LIB.map(([h, list]) => `<h4>${esc(h)}</h4>` + list.filter(([k]) => typeof sfx[k] === "function").map(([k, i, n, d]) => `<button type="button" data-k="${k}"><i>${i}</i><b>${esc(n)}</b><small>${esc(d)}</small></button>`).join("")).join("");
