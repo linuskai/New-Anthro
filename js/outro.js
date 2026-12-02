@@ -7,7 +7,7 @@ const OUTRO_TEXT = {
   amt: ["Gesundheitsamt · Zimmer 4.117", "Du radelst durch den Abend. Morgen Gleitzeit ab 7:30. Du darfst sogar um 7:45 kommen. Du weinst ein bisschen vor Glück."],
   ship: ["Hafen · MS Sorgenfrei", "Der Shuttle hält am Kai. Das Schiff hupt dreimal. Dein Pager rutscht dir aus der Tasche, ins Hafenbecken. Hoppla."],
   stay: ["Heimweg · B27", "Du fährst nach Hause. Sechs Stunden Schlaf. Das Klinikum leuchtet im Rückspiegel. Es wartet auf Montag. Es wartet immer."],
-  nightER: ["07:30 · Übergabe · Notaufnahme", "Die Schiebetür geht auf. Sonnenlicht. Der Frühdienst schaut in die leere Wartehalle: „Na? Ruhige Nacht gehabt?“ Die Wartenummer-Anzeige zeigt 000. Hinter der Anmeldung winkt Schwester Hildegard. Niemand sonst sieht sie."],
+  nightER: ["07:30 · Übergabe · Notaufnahme", "Die Schiebetür geht auf. Sonnenlicht. Der Frühdienst schaut in die Wartehalle. Sie ist voll. Voller als gestern Abend. Alle mit offenen Augen. „Na? Ruhige Nacht gehabt?“ Die Wartenummer-Anzeige zeigt 000. Hinter der Anmeldung winkt Schwester Hildegard. Niemand sonst sieht sie."],
   night: ["07:30 · Übergabe", "Die Sonne geht auf. Der Frühdienst kommt: „Na? Ruhige Nacht gehabt?“ Du sagst nichts. Oben am Fenster winkt Schwester Hildegard. Niemand sonst sieht sie."],
 };
 /* the mission is won: the fine print under the big banner, and the signs along the road to happiness */

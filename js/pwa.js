@@ -110,7 +110,7 @@ setTimeout(() => {
 }, 1600);
 
 // ---------- after an update: a small card "Neu in dieser Version" for players who have been here before ----------
-const NEWS = ["👁️ Das brennende Auge öffnet sich langsam, blinzelt, bleibt länger. Und es spricht jetzt wirklich: „Die Patienten sehen dich.“", "💓 An manchen Betten piepen Monitore: Puls und Sauerstoff. Nachts geht einer manchmal kurz auf Nulllinie.", "🎶 Die Spieluhr schlägt jede volle Stunde. Klopfen und Stimmen kommen öfter, die Tür knarrt seltener, das Atmen rasselt.", "🛢️ Das Öl ist wieder weg."];
+const NEWS = ["👁️ Das Auge kommt nur noch, wenn du direkt auf den Fernseher schaust. Erst öffnet es sich, dann spricht es. Seltener, etwas leiser.", "🌩️ Schau zwei Sekunden aus dem Fenster: Blitz und Donner.", "💓 Echte Patientenmonitore an den Betten: EKG, Pulskurve, Werte. Und manchmal eine Nulllinie.", "🧺 Neuer Wäschewagen mit Rollen, Schockraum mit Notfallwagen und Ultraschall, Röntgen mit zweiter Tür. Und morgens ist die Wartehalle voll."];
 function showNews() {
   const seen = store.get("hospital-escape-news"); store.set("hospital-escape-news", GAME_VERSION);
   if (!seen || seen === GAME_VERSION || !store.get("hospital-escape-welcome") || mode !== "title") return;

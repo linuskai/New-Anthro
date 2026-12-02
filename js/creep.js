@@ -211,15 +211,15 @@ function blinkTick(dt) {
   const ps = []; for (const w of level.watchers || []) ps.push(w.p); for (const e of level.enemies) if (!e.gone && e.person) ps.push(e.person); if (peek) ps.push(peek.per);
   for (const p of ps) {
     const red = p.face && p.face.red; if (!red || !red.length) continue;
-    if (p.blinkT == null) p.blinkT = .5 + Math.random() * 4;
+    if (p.blinkT == null) p.blinkT = .3 + Math.random() * 2.5;
     p.blinkT -= dt;
     const closed = p.blinkT < 0 && p.blinkT > -.13 || (p.dbl && p.blinkT < -.26 && p.blinkT > -.38);
     for (const m of red) m.visible = !closed;
-    if (p.blinkT < -.45) { p.blinkT = 1.2 + Math.random() * 4; p.dbl = Math.random() < .3; }
+    if (p.blinkT < -.45) { p.blinkT = .8 + Math.random() * 2.4; p.dbl = Math.random() < .35; }
   }
   // never two at once: if someone else is mid-blink, the next one waits a moment
   let open = 0; for (const p of ps) if (p.blinkT != null && p.blinkT < 0 && p.blinkT > -.45) open++;
-  if (open > 2) for (const p of ps) if (p.blinkT != null && p.blinkT < 0 && p.blinkT > -.05) { p.blinkT = .4 + Math.random(); const red = p.face && p.face.red; if (red) for (const m of red) m.visible = true; if (--open <= 2) break; }
+  if (open > 3) for (const p of ps) if (p.blinkT != null && p.blinkT < 0 && p.blinkT > -.05) { p.blinkT = .4 + Math.random(); const red = p.face && p.face.red; if (red) for (const m of red) m.visible = true; if (--open <= 3) break; }
 }
 
 // ---------- 4. what you hear in the dark ----------
@@ -227,7 +227,7 @@ function ambienceTick(dt) {
   // the voice keeps its own clock (as often as before); everything else comes more rarely
   if (run.hour !== run.chimeHour) { if (run.chimeHour != null && run.hour >= 1) { sfx.chime(); if (Math.random() < .5) setMsg(pick(["Eine Spieluhr. Jede volle Stunde. Auf der Kinderstation, die seit 2015 geschlossen ist.", "Die Spieluhr schlägt die Stunde. Etwas langsamer als letztes Mal."]), 3.5, true); } run.chimeHour = run.hour; } // the music box marks every full hour
   if ((run.thumpT = (run.thumpT ?? 35) - dt) <= 0) { run.thumpT = 40 + Math.random() * 35; sfx.thump(); if (Math.random() < .35) setMsg(pick(["Drei Schläge. Hinter der Wand. Dahinter ist nur der Schacht.", "Jemand klopft. Von innen. Im Wäscheschacht."]), 3, true); }
-  if ((run.moanT = (run.moanT ?? 25) - dt) <= 0) { run.moanT = 35 + Math.random() * 30; sfx.moan(); if (Math.random() < .3) setMsg(pick(["Irgendwo singt jemand. Ohne Worte.", "Eine Stimme. Weit weg. Oder ganz nah.", "Das war der Wind. Hier gibt es keinen Wind."]), 3, true); }
+  if ((run.moanT = (run.moanT ?? 25) - dt) <= 0) { run.moanT = 25 + Math.random() * 20; sfx.moan(); if (Math.random() < .3) setMsg(pick(["Irgendwo singt jemand. Ohne Worte.", "Eine Stimme. Weit weg. Oder ganz nah.", "Das war der Wind. Hier gibt es keinen Wind."]), 3, true); }
   if ((run.ambT = (run.ambT ?? 30) - dt) > 0) return;
   run.ambT = 45 + Math.random() * 35;
   const late = run.hour >= 3, k = pick(late ? ["undead", "breath", "undead"] : ["undead", "breath"]);
@@ -241,7 +241,7 @@ function ambienceTick(dt) {
 // ---------- 5. the TVs ----------
 /* old TVs high on the wall: the waiting hall and a couple of rooms. Snow and a hiss. Now and then, while you watch:
    an eye that follows you, or a line meant for you. Then snow again, as if nothing happened. */
-const TV_LINES = ["ICH SEHE DICH", "ICH SEHE DICH", "DU ENTKOMMST NIE", "FÜR IMMER\nWOCHENENDDIENSTE", "DEIN DIENSTPLAN: ∞", "WARTEZEIT:\nEWIG", "FEIERABEND\nABGESAGT", "NUMMER 000\nBITTE ZU ZIMMER 13", "DREH DICH UM", "WIR HABEN DICH\nEINGETRAGEN", "07:30 KOMMT NIE"];
+const TV_LINES = ["ICH SEHE DICH", "DU ENTKOMMST NIE", "FÜR IMMER\nWOCHENENDDIENSTE", "DEIN DIENSTPLAN: ∞", "WARTEZEIT:\nEWIG", "FEIERABEND\nABGESAGT", "NUMMER 000\nBITTE ZU ZIMMER 13", "DREH DICH UM", "WIR HABEN DICH\nEINGETRAGEN", "07:30 KOMMT NIE"];
 let tvNoise = null;
 function tvNoiseFrames() {
   if (tvNoise) return tvNoise; tvNoise = [];
@@ -297,15 +297,15 @@ function drawEye(g, w, h, time, look, age = 1, left = 9, tv = {}) {
 }
 /* a deep voice says it: a recorded line (audio/eye_voice.mp3), played through the game's own audio so it also works in silent mode.
    If the file cannot be loaded, the phone's speech output tries instead. Not too often. */
-let eyeSpokenAt = -99, eyeVoiceBuf = null, eyeVoiceLoading = false;
+let eyeSpokenAt = -99, eyeLastAt = -99, eyeVoiceBuf = null, eyeVoiceLoading = false;
 function loadEyeVoice() {
   if (eyeVoiceBuf || eyeVoiceLoading || !actx) return; eyeVoiceLoading = true;
   fetch("audio/eye_voice.mp3").then(r => r.arrayBuffer()).then(b => new Promise((res, rej) => actx.decodeAudioData(b, res, rej))).then(buf => { eyeVoiceBuf = buf; }).catch(() => {}).finally(() => { eyeVoiceLoading = false; });
 }
 function speakDeep(text) {
   const now = performance.now() / 1000; if (now - eyeSpokenAt < 16) return; eyeSpokenAt = now;
-  tone(36, 0, 3.2, "sawtooth", .03, 28); noise(0, 3, 70, .7, .1, "lowpass");
-  if (eyeVoiceBuf) { playBuf(eyeVoiceBuf, .95, { delay: .15 }); return; }
+  tone(36, 0, 3.2, "sawtooth", .026, 28); noise(0, 3, 70, .7, .085, "lowpass");
+  if (eyeVoiceBuf) { playBuf(eyeVoiceBuf, .8, { delay: .15 }); return; }
   loadEyeVoice();
   try {
     if (!settings.sound || !window.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined") return;
@@ -356,14 +356,19 @@ function tvTick(dt, time) {
     tv.glow.material.opacity = tv.off > 0 ? 0 : .18 + Math.random() * .12 + (tv.show > 0 ? .15 : 0);
     if (tv.off > 0) { tv.off -= dt; if (tv.off <= 0) drawTV(tv, time); continue; }
     if (tv.show > 0) { tv.show -= dt; if (tv.show <= 0 && Math.random() < .25) { tv.off = 1.5; tv.ctx.fillStyle = "#000"; tv.ctx.fillRect(0, 0, tv.cv.width, tv.cv.height); tv.tex.needsUpdate = true; } }
-    if (!vis) continue;
+    if (!vis) { if (tv.voicePending && tv.show <= 0) tv.voicePending = false; continue; }
     // which way to look: where you stand, seen from the screen
     const rx = tv.ny, ry = -tv.nx; tv.look = ((player.x - tv.x) * rx + (player.y - tv.y) * ry) / Math.max(1.5, d) * 1.6;
     if (d < 12 && (tv.next -= dt) <= 0 && tv.show <= 0) { // while you look: one message after the other, with a moment of snow in between
-      tv.next = .5 + Math.random() * .9; tv.line = pick(TV_LINES.filter(l => l !== tv.line)); tv.show = 2.4 + Math.random() * 1.2;
-      noise(0, .5, 2500, .5, .025); if (tv.line === "ICH SEHE DICH") { tv.show = 6 + Math.random() * 1.5; speakDeep("Die Patienten sehen dich."); } tv.showLen = tv.show;
+      // the eye only when you look straight at the screen, and rarely
+      _v3.copy(p).project(camera); const centred = Math.abs(_v3.x) < .45 && Math.abs(_v3.y) < .6 && d < 9, now = performance.now() / 1000;
+      const eye = centred && now - eyeLastAt > 45 && Math.random() < .35;
+      tv.next = .5 + Math.random() * .9; tv.line = eye ? "ICH SEHE DICH" : pick(TV_LINES.filter(l => l !== tv.line && l !== "ICH SEHE DICH")); tv.show = 2.4 + Math.random() * 1.2;
+      if (eye) { eyeLastAt = now; tv.voicePending = true; }
+      noise(0, .5, 2500, .5, .025); if (tv.line === "ICH SEHE DICH") tv.show = 6 + Math.random() * 1.5; tv.showLen = tv.show; // the voice comes once the eye is open (below)
       if (d < 8 && Math.random() < .35) setMsg(pick(["Der Fernseher in der Ecke. War der eben schon an?", "Schnee auf dem Bildschirm. Und dazwischen: etwas, das dich meint.", "Niemand hat die Fernbedienung. Es gibt keine Fernbedienung."]), 3.2, true);
     }
+    if (tv.voicePending && tv.line === "ICH SEHE DICH" && tv.show > 0 && tv.showLen - tv.show > .95) { tv.voicePending = false; speakDeep("Die Patienten sehen dich."); } // first the eye opens, then it speaks
     if ((tv.drawT -= dt) <= 0) { tv.drawT = tv.show > 0 && tv.line === "ICH SEHE DICH" ? .05 : .08; drawTV(tv, time); }
     if (d < 6 && Math.random() < dt * .25) noise(0, .25, 3000, .4, .006); // the hiss
   }

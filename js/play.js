@@ -491,6 +491,7 @@ function monitorTick(dt) {
   let best = null, bd = 6.5; for (const m of level.monitors) { const d = Math.hypot(m.x - player.x, m.y - player.y); if (d < bd) { bd = d; best = m; } }
   if (!best) return;
   const vol = .03 * (1 - bd / 6.5) ** 1.5;
+  if ((best.drawT = (best.drawT || 0) - dt) <= 0 && best.ctx) { best.drawT = .07; drawMonitor(best, level.t || 0); } // the screen lives while you are near
   if (best.flat > 0) { best.flat -= dt; if (!best.flatOn) { best.flatOn = true; tone(best.f * .9, 0, best.flat, "sine", vol * .8); } if (best.flat <= 0) { best.flatOn = false; best.t = .8; } return; }
   if ((best.t -= dt) <= 0) { best.t = 60 / best.hr * (1 + (Math.random() - .5) * .05); tone(best.f, 0, .085, "sine", vol); }
   if (run.mode === "night" && run.hour >= 2 && bd < 4.5 && (level.flatT = (level.flatT ?? 90) - dt) <= 0) { level.flatT = 140 + Math.random() * 120; best.flat = 2.6 + Math.random();
@@ -717,9 +718,10 @@ function windowInView() {
 function updateStorm(dt) {
   if (!currentEnv().storm || !level.windows.length) return;
   if (boltT > 0) { boltT -= dt; if (boltT <= 0 && !level.bolt2) { level.bolt2 = true; applyEnv(true); setTimeout(() => { boltT = .1; applyEnv(true); }, 90 + Math.random() * 120); } else if (boltT <= 0) applyEnv(true); return; }
-  if ((nextBolt -= dt) > 0) return;
-  const d = windowInView(); if (!d) { nextBolt = 1; return; } // only when you look outside
-  nextBolt = 45 + Math.random() * 55; boltT = .14; level.bolt2 = false; if (level.boltCv) redrawBolt(level); applyEnv && applyEnv(true);
+  nextBolt -= dt;
+  level.winLook = windowInView() ? (level.winLook || 0) + dt : 0; // look out of a window for two seconds: the storm answers
+  if (level.winLook < 2 || nextBolt > 0) return;
+  level.winLook = 0; nextBolt = 18 + Math.random() * 14; boltT = .14; level.bolt2 = false; if (level.boltCv) redrawBolt(level); applyEnv && applyEnv(true);
   const far = .7 + Math.random() * 1.5; setTimeout(() => sfx.thunder(far < 1.4), far * 1000); // the closer the storm, the sooner and the sharper
 }
 

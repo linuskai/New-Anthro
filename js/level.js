@@ -211,7 +211,9 @@ function buildLevel(idx) {
     if (ch === "d") {
       const inner = DIRS.map(([dx, dy]) => regionOf(x + dx, y + dy)).find(Boolean);
       lv.nextSafeName = inner && inner.safe ? inner.name : null;
-      buildDoor(lv, x, y, theme, (L.room ? L.room + "." : "0.") + String(roomNo).padStart(2, "0"), plates[(roomNo - 1) % plates.length]); roomNo++;
+      const extra = L.extraDoors && L.extraDoors.some(([a, b]) => a === x && b === y); // a second door into a room that already has its sign
+      if (extra && inner && inner.doorPlate) buildDoor(lv, x, y, theme, inner.doorNum, inner.doorPlate);
+      else { const num = (L.room ? L.room + "." : "0.") + String(roomNo).padStart(2, "0"), pl = plates[(roomNo - 1) % plates.length]; buildDoor(lv, x, y, theme, num, pl); if (inner && !inner.doorPlate) { inner.doorPlate = pl; inner.doorNum = num; } roomNo++; }
     } else if (ch === "l") buildLocked(lv, x, y, theme, r);
     else if (ch === "^") buildElevator(lv, x, y, idx);
   }
@@ -364,13 +366,19 @@ function buildLevel(idx) {
   for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
     const ch = grid[y][x], wx = (x + .5) * S, wz = (y + .5) * S, alongZ = openTile(x, y - 1) || openTile(x, y + 1);
     if (ch === "B") {
-      if (lv.zone[y * GW + x] !== 1 && r() < .45) { const sp = 91 + Math.floor(r() * 9); (lv.monitors || (lv.monitors = [])).push({ x: x + .5, y: y + .5, hr: 56 + r() * 40, f: 560 + (sp - 85) * 32, t: r() }); } // a bedside monitor that beeps
+      const wantMon = lv.zone[y * GW + x] !== 1 && r() < .45, monSp = 91 + Math.floor(r() * 9), monHr = 56 + r() * 40;
       if (idx !== 2) { const n = DIRS.find(([dx, dy]) => cell(x + dx, y + dy) === "." || cell(x + dx, y + dy) === ":"); if (n) lv.props.push({ kind: "bedhide", x: x + .5 + n[0] * .75, y: y + .5 + n[1] * .75 }); }
       const g = idx === 2 ? stretcher() : hospitalBed({ blanket: pick([0x8fb7d9, 0xb9d3a8, 0xe8d8b8, 0xc8b8d8]), nightstand: lv.zone[y * GW + x] !== 1 });
       const pat = makePerson({ skin: rnd(SKIN), hair: rnd(HAIR), hairStyle: "messy", gown: true, shirt: 0x9cc6e6, noShadow: true });
       pat.group.rotation.x = -Math.PI / 2 + (idx === 2 ? 0 : .16); pat.group.position.set(0, idx === 2 ? .93 : .7, .95); pat.group.scale.setScalar(.95); g.add(pat.group);
       g.add(at(sprite(labelTex(idx === 2 ? "CT-LIEGE" : "FLURBETT " + (7 + Math.floor(r() * 20)) + " VON 23", "#7b8a85", "#fff"), 1.4, .22), 0, 1.6, 0));
       g.position.set(wx, 0, wz); g.rotation.y = alongZ ? 0 : Math.PI / 2; group.add(g);
+      if (wantMon && idx !== 2) { // a bedside monitor at the head of the bed, on the side where there is floor
+        const n = DIRS.find(([dx, dy]) => openTile(x + dx, y + dy)) || [1, 0], side = (alongZ ? n[0] : -n[1]) || 1;
+        const mo = bedMonitor(); mo.g.position.set(side * .78, 0, -.55); mo.g.rotation.y = side > 0 ? -.5 : .5; g.add(mo.g);
+        const mon = { ...mo, x: x + .5, y: y + .5, hr: monHr, spo2: monSp, f: 560 + (monSp - 85) * 32, t: r(), phase0: r() * 2, flat: 0 };
+        drawMonitor(mon, 0); (lv.monitors || (lv.monitors = [])).push(mon);
+      }
     } else if (ch === "T") {
       group.add(at(boxMesh(S * .9, .06, S * .5, 0xeeeae0), wx, 1.03, wz)); group.add(at(boxMesh(S * .88, .98, S * .46, 0xc9b38f), wx, .5, wz));
       const mon = monitorMesh(idx === 0 ? pcTex() : screenTex()); mon.scale.set(.6, .42, .05); mon.position.set(wx + (idx === 0 ? 0 : r() - .5), 1.32, wz); group.add(mon);
@@ -426,8 +434,8 @@ function buildLevel(idx) {
       g.add(at(sprite(labelTex("BAUSTELLE · SEIT 2021", "#f2c300", "#222"), 1.6, .26), 0, 2.2, 0));
       g.position.set(wx, 0, wz); group.add(g);
     } else if (ch === "w") {
-      group.add(at(boxMesh(1.2, 1.0, 1.7, 0xffffff, laundryTex()), wx, .62, wz)); group.add(at(boxMesh(1.1, .2, 1.6, 0xf2f2ee), wx, 1.18, wz));
-      group.add(at(sprite(labelTex("WÄSCHEWAGEN", "#3f6fb3", "#fff"), 1.2, .2), wx, 1.75, wz));
+      { const lc = laundryCart(); lc.position.set(wx, 0, wz); lc.rotation.y = alongZ ? 0 : Math.PI / 2; group.add(lc); }
+      group.add(at(sprite(labelTex("WÄSCHEWAGEN", "#3f6fb3", "#fff"), 1.2, .2), wx, 1.85, wz));
       lv.props.push({ kind: "w", x: x + .5, y: y + .5 });
     } else if (ch === "o") {
       const pm = new THREE.MeshStandardMaterial({ color: theme === "cellar" ? 0x22302e : 0x9fb8c4, roughness: .04, metalness: .3, transparent: true, opacity: .75, specular: 0xffffff }); lv.perMat.push(pm);
