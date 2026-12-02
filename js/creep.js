@@ -253,10 +253,12 @@ function drawTV(tv, time) {
       for (let i = 0; i < 16; i++) { g.strokeStyle = `rgba(80,10,0,${.3 + Math.random() * .3})`; g.lineWidth = 1.5; g.beginPath(); const a = i / 16 * 6.28 + time * .3; g.moveTo(cx + Math.cos(a) * 12, cy + Math.sin(a) * 6); g.lineTo(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry); g.stroke(); }
       const px = cx + Math.max(-1, Math.min(1, tv.look || 0)) * 30; g.fillStyle = "#000"; g.beginPath(); g.ellipse(px, cy, 6 + Math.sin(time * 3) * 1.5, ry - 4, 0, 0, 7); g.fill(); g.restore();
       g.shadowColor = "#ff5a1a"; g.shadowBlur = 18; g.strokeStyle = "#ffb04a"; g.lineWidth = 2; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); g.stroke(); g.shadowBlur = 0;
-      g.fillStyle = "#ff6a3a"; g.font = "900 22px sans-serif"; g.textAlign = "center"; g.fillText("ICH SEHE DICH", w / 2, h - 18);
+      g.fillStyle = "#ff6a3a"; g.font = "900 22px sans-serif"; g.textAlign = "center"; g.fillText("ICH SEHE DICH", w / 2, h - 18, w * .86);
     } else {
-      const lines = tv.line.split("\n"); g.fillStyle = Math.random() < .5 ? "#ff3a2a" : "#ffffff"; g.font = `900 ${lines.length > 1 ? 26 : 30}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
-      lines.forEach((l, i) => g.fillText(l, w / 2 + (Math.random() - .5) * 4, h / 2 + (i - (lines.length - 1) / 2) * 32));
+      // the text always fits: the longest line decides the size, with a margin for the jitter
+      const lines = tv.line.split("\n"); if (!tv.fit || tv.fitFor !== tv.line) { let fs = lines.length > 1 ? 28 : 32; g.font = `900 ${fs}px sans-serif`; while (fs > 12 && Math.max(...lines.map(l => g.measureText(l).width)) > w * .86) { fs--; g.font = `900 ${fs}px sans-serif`; } tv.fit = fs; tv.fitFor = tv.line; }
+      g.fillStyle = Math.random() < .5 ? "#ff3a2a" : "#ffffff"; g.font = `900 ${tv.fit}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+      lines.forEach((l, i) => g.fillText(l, w / 2 + (Math.random() - .5) * 4, h / 2 + (i - (lines.length - 1) / 2) * tv.fit * 1.15));
     }
   }
   for (let y = 0; y < h; y += 3) { g.fillStyle = "rgba(0,0,0,.18)"; g.fillRect(0, y, w, 1); } // scan lines
@@ -277,7 +279,7 @@ function placeTVs() {
   for (const sp of spots) {
     if (level.tvs.length >= 3) break;
     if (level.tvs.some(t => Math.hypot(t.x - sp[0], t.y - sp[1]) < 9) || (level.handBoxes || []).some(b => Math.hypot(b.x - sp[0] - .5, b.y - sp[1] - .5) < 3)) continue;
-    const tv = tvModel(); tv.g.scale.setScalar(1.35); wallPlace(level, tv.g, sp[0], sp[1], sp[2], sp[3], 0, 2.25); tv.g.position.x -= sp[2] * .47; tv.g.position.z -= sp[3] * .47; tv.g.rotation.x = 0;
+    const tv = tvModel(); tv.g.scale.setScalar(1.15); wallPlace(level, tv.g, sp[0], sp[1], sp[2], sp[3], 0, 2.25); tv.g.position.x -= sp[2] * .41; tv.g.position.z -= sp[3] * .41; tv.g.rotation.x = 0;
     Object.assign(tv, { x: sp[0] + .5, y: sp[1] + .5, nx: -sp[2], ny: -sp[3], show: 0, line: "", next: 4 + Math.random() * 8, drawT: 0, off: 0 });
     drawTV(tv, 0); level.tvs.push(tv);
   }
