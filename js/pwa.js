@@ -110,7 +110,7 @@ setTimeout(() => {
 }, 1600);
 
 // ---------- after an update: a small card "Neu in dieser Version" for players who have been here before ----------
-const NEWS = ["🪞 Die Spiegel sind größer. Dein Totenkopf passt jetzt ganz hinein.", "⛈️ Das Gewitter kommt etwas öfter, und der Donner lässt sich nach dem Blitz einen Moment mehr Zeit.", "📢 Aus Version 72: Durchsagen mit Folgen, ein Spiegel in der Putzkammer der ZNA, über 60 Geschichten, wenn dich jemand findet."];
+const NEWS = ["📱↔️ Nach dem Intro kommt ein klarer Tipp: Handy quer drehen. Im Querformat spielt es sich deutlich besser. Einfach drehen, dann geht es von selbst weiter.", "🪞 Aus Version 73: größere Spiegel, etwas mehr Gewitter, und der Donner lässt sich einen Moment mehr Zeit."];
 function showNews() {
   const seen = store.get("hospital-escape-news"); store.set("hospital-escape-news", GAME_VERSION);
   if (!seen || seen === GAME_VERSION || !store.get("hospital-escape-welcome") || mode !== "title") return;
