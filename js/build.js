@@ -107,7 +107,7 @@ function buildFloors(lv, theme) {
   const geo = new THREE.PlaneGeometry(S, S); geo.rotateX(-Math.PI / 2); lv.perGeo.push(geo);
   const sets = { 1: [], 2: [], 3: [] };
   for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
-    const c = grid[y][x]; if (c === "#" || c === "^" || c === "l" || (lv.exit && x === lv.exit[0] && y === lv.exit[1])) continue;
+    const c = grid[y][x]; if ((c === "#" && !(lv.lateDoor && lv.lateDoor.has(x + "," + y))) || c === "^" || c === "l" || (lv.exit && x === lv.exit[0] && y === lv.exit[1])) continue;
     const z = lv.zone[y * GW + x] || 1; sets[z].push([x, y]);
   }
   const glossy = !["cellar", "park", "derma"].includes(theme);

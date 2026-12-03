@@ -366,8 +366,9 @@ function patrol(e, t, dt) {
 /* someone opens a closed door in their way. Loud enough to notice. */
 function enemyDoor(e) {
   if (cell(e.tx, e.ty) !== "d") return;
-  const d = doorAt(e.tx, e.ty); if (!d || (d.safe && !(e.type === "J" && e.hard))) return;
-  if (d.safe) { sfx.creak(); setMsg("Ein Schlüssel im Schloss. Die Tür zum Dienstzimmer geht auf. Eine Kerze.", 3.5, true); }
+  const d = doorAt(e.tx, e.ty), keyed = e.type === "J" && e.hard;
+  if (!d || (d.safe && !keyed && !(run.mode === "night" && roomBreached(d.room)))) return;
+  if (d.safe && keyed) { sfx.creak(); setMsg("Ein Schlüssel im Schloss. Die Tür zum Dienstzimmer geht auf. Eine Kerze.", 3.5, true); }
   setDoor(d, true, true); sfx.door(); e.pause = Math.max(e.pause || 0, .5);
   if (Math.hypot(player.x - e.x, player.y - e.y) < 6) setMsg(pick(["Eine Tür geht auf…", "Klack. Jemand kommt rein.", "Die Tür! Versteck dich!"]), 2, true);
 }
@@ -634,7 +635,28 @@ function reaClockTick() {
   const txt = Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); if (el.dataset.t !== txt) { el.dataset.t = txt; el.querySelector(".rc-t").textContent = "REA " + txt; }
   el.querySelector(".rc-d").textContent = m + " m"; el.classList.toggle("hurry", t <= 20);
 }
-function clearRea() { if (run && run.rea && run.rea.mesh && level) level.group.remove(run.rea.mesh); if (run) run.rea = null; reaLight.intensity = 0; }
+function clearRea() { if (run && run.rea && run.rea.mesh && level) level.group.remove(run.rea.mesh); if (run) run.rea = null; reaLight.intensity = 0; flatlineStop(); }
+/* survival: while somebody has no pulse, a monitor sings the flatline. One long, unbroken tone, faint and muffled far away,
+   louder and clearer with every step closer. It stops with the pulse. */
+let flatTone = null;
+function flatlineTick() {
+  const r = run && run.rea;
+  if (!(r && !r.done && run.mode === "night" && actx && master)) { flatlineStop(); return; }
+  if (!flatTone) {
+    try {
+      const o = actx.createOscillator(), o2 = actx.createOscillator(), h = actx.createGain(), lp = actx.createBiquadFilter(), g = actx.createGain();
+      o.type = "sine"; o.frequency.value = 940; o2.type = "sine"; o2.frequency.value = 1880; h.gain.value = .14; // a little overtone: a small monitor speaker, not a test tone
+      lp.type = "lowpass"; lp.frequency.value = 900; lp.Q.value = .5; g.gain.value = 0;
+      o.connect(lp); o2.connect(h).connect(lp); lp.connect(g).connect(master); o.start(); o2.start(); flatTone = { o, o2, g, lp };
+    } catch (e) { return; }
+  }
+  const d = Math.hypot(r.x + .5 - player.x, r.y + .5 - player.y), k = Math.max(0, 1 - d / 30), t = actx.currentTime;
+  flatTone.g.gain.setTargetAtTime(.005 + .05 * k * k, t, .2); flatTone.lp.frequency.setTargetAtTime(600 + 4200 * k * k, t, .2);
+}
+function flatlineStop() {
+  if (!flatTone) return; const f = flatTone; flatTone = null;
+  try { const t = actx.currentTime; f.g.gain.cancelScheduledValues(t); f.g.gain.setTargetAtTime(0, t, .04); f.o.stop(t + .3); f.o2.stop(t + .3); } catch (e) {}
+}
 function startRea(x, y, timeout, mandatory) {
   const g = new THREE.Group();
   const p = makePerson({ skin: rnd(SKIN), hair: rnd(HAIR), hairStyle: "short", gown: true, shirt: 0x9cc6e6, noShadow: true });
@@ -793,7 +815,8 @@ function update(dt) {
 }
 function statusLine() {
   if (player.hidden) return "Im Wäschewagen. Nicht bewegen.";
-  if (playerSafe()) return "Sicherer Raum. Hier kommt niemand rein.";
+  if (playerSafe()) return "Sicherer Raum. Tür zu, hier kommt niemand rein.";
+  if (onSafeTile() && run.mode === "night") { const r = safeRoomOf(Math.floor(player.x), Math.floor(player.y)); return r && r.occ > 0 ? "Jemand ist mit dir im Dienstzimmer!" : "Die Tür ist offen! Mach sie zu, sonst kommt jeder rein."; }
   if (run.rea && !run.rea.done) return "REA-ALARM! Folge dem Wegpunkt.";
   if (lure) return "Alle sind in der Cafeteria. Jetzt!";
   if (call) return "Handy klingelt: " + call.def.from;
@@ -912,7 +935,9 @@ function newTask() {
   const d = pick(doors), inner = DIRS.map(([dx, dy]) => [d.x + dx, d.y + dy]).find(([x, y]) => level.zone[y * GW + x] === 2 && !solidMove(cell(x, y)));
   if (!inner) { run.taskT = 3; return; }
   const reaOk = run.hour >= 1 && !run.rea && !(run.reaCool > 0) && (run.reaCount || 0) < (nightER() ? 3 : 2);
-  if (reaOk && Math.random() < (nightER() ? .25 : .15)) { run.reaCount = (run.reaCount || 0) + 1; startRea(inner[0], inner[1], (nightER() ? 95 : 75) * (settings.diff === "easy" ? 1.25 : 1), false); run.taskT = 30; return; }
+  if (run.reaSureH == null) run.reaSureH = 2 + Math.floor(Math.random() * 3); // every night has at least one: somewhere between 00:00 and 02:59
+  const mustRea = !(run.reaCount > 0) && run.hour >= run.reaSureH;
+  if (reaOk && (mustRea || Math.random() < (nightER() ? .25 : .15))) { run.reaCount = (run.reaCount || 0) + 1; startRea(inner[0], inner[1], (nightER() ? 95 : 75) * (settings.diff === "easy" ? 1.25 : 1), false); run.taskT = 30; return; }
   // the pager asks first: you may accept the job or palm it off (with consequences)
   const named = LEVELS[run.idx].plates && d.plate, t = { x: inner[0], y: inner[1], room: named ? d.plate : d.num, text: pick(named && NIGHT_TASKS_ROOM[d.plate] || (nightER() ? NIGHT_TASKS_ER : NIGHT_TASKS)) };
   // most pages are about a patient: say so, instead of starting in the middle of the sentence
@@ -1027,6 +1052,12 @@ function nightHorror() {
   else if (k === "whisper") { sfx.whisper(); blackout = Math.max(blackout, 1.2); setMsg("… hat da jemand deinen Namen geflüstert?", 3.5, true); }
   else { const d = pick(far); setDoor(d, false, true); sfx.slam(); setMsg("Eine Tür knallt zu. Niemand ist da.", 3.5, true); }
 }
+/* who is standing in which duty room right now (an open door lets them in, a shut one keeps them there) */
+function safeRoomTick() {
+  const sr = safeRooms(); if (!sr) return;
+  for (const r of sr.rooms) r.occ = 0;
+  for (const e of level.enemies) if (!e.gone) { const r = safeRoomOf(Math.floor(e.x), Math.floor(e.y)); if (r) r.occ++; }
+}
 /* nobody hides in the safe room all night: first a knock, then a key in the lock, then you are found */
 function updateCamping(dt) {
   if (run.minutes >= NIGHT_END || nightTruce()) return;
@@ -1041,6 +1072,7 @@ function updateCamping(dt) {
 function updateNight(dt) {
   typeof creepTick === "function" && creepTick(dt); // things that move when you are not looking
   if (run.truceT > 0) run.truceT -= dt;
+  safeRoomTick(); flatlineTick();
   updateCamping(dt);
   if (level.watchers && level.watchers.length) for (const w of level.watchers) { // their heads, and the rest, turn after you. Slowly.
     const g = w.p.group, want = Math.atan2(player.x - w.x, player.y - w.y); let d = want - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); g.rotation.y += d * Math.min(1, dt * .9); }
@@ -1050,11 +1082,11 @@ function updateNight(dt) {
     if (level.numBoard) { const n = pick(["000", "312", "666", "999", "0,5", "∞"]); level.numBoard.material.map = textTex(["NUMMER", n], "#0a0a0a", "#3dff8a", 256, 160, 64); level.numBoard.material.needsUpdate = true; } }
   const h = Math.floor((run.minutes - NIGHT_START) / 60);
   // 07:30: the morning shift arrives. You win once you make it to the handover in the doctors' room.
-  if (run.minutes >= NIGHT_END) { if (playerSafe()) { nightWin(); return; } if ((run.handT = (run.handT || 0) - dt) <= 0) { run.handT = 5; setMsg(`07:30! Die Ablösung ist da. Ab ${nightSafeTo()} zur Übergabe!`, 4, true); sfx.beep(); } }
+  if (run.minutes >= NIGHT_END) { if (onSafeTile()) { nightWin(); return; } if ((run.handT = (run.handT || 0) - dt) <= 0) { run.handT = 5; setMsg(`07:30! Die Ablösung ist da. Ab ${nightSafeTo()} zur Übergabe!`, 4, true); sfx.beep(); } }
   if (h !== run.hour && h < NIGHT_HOURS.length) { run.hour = h; nightHour(h); }
   if (run.reaCool > 0) run.reaCool -= dt;
   if (run.task) { if (run.minutes > run.task.deadline) failTask(); }
-  else if (!(run.rea && !run.rea.done)) { run.taskT -= dt * 1.25; if (run.taskT <= 0) newTask(); } // nothing new while you resuscitate
+  else if (!(run.rea && !run.rea.done)) { if (!(run.reaCount > 0) && run.reaSureH != null && run.hour >= run.reaSureH && !(run.reaCool > 0)) run.taskT = Math.min(run.taskT, 6); /* the night's resuscitation is due: soon */ run.taskT -= dt * 1.25; if (run.taskT <= 0) newTask(); } // nothing new while you resuscitate
   run.horrorT -= dt; if (run.horrorT <= 0) { run.horrorT = 34 + Math.random() * 30; nightHorror(); }
   // your own heartbeat: faster the closer something is that has noticed you; sleepwalkers groan nearby
   // (the heartbeat lives in music.js now, for all modes)

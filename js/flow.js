@@ -266,8 +266,12 @@ function pauseGlitch() {
     setTimeout(() => { document.getElementById("ovPause").classList.remove("glitch"); r.textContent = r0; q.textContent = q0; }, 1100 + Math.random() * 500);
   }, 700 + Math.random() * 1200);
 }
-function pause() { if (mode !== "play") return; if (Math.random() < (run && run.mode === "night" ? .1 : .035)) pauseGlitch(); { const t = $("btnQuitT"); if (t) t.textContent = run && run.mode === "night" ? "Nachtdienst beenden, zum Hauptmenü" : "Speichern und zum Hauptmenü"; } saveCheckpoint(); mode = "pause"; clearInputs(); openSettingsUi(false); show("ovPause"); try { if (document.exitPointerLock) document.exitPointerLock(); } catch (_) {} setTimeout(() => $("btnResume").focus({ preventScroll: true }), 30); }
-function resume() { if (mode === "settings") { document.body.classList.remove("set-title"); mode = "title"; show("ovTitle"); refreshTitle(); return; } if (mode !== "pause") return; show(null); mode = "play"; }
+function pause() { if (mode !== "play") return; if (Math.random() < (run && run.mode === "night" ? .1 : .035)) pauseGlitch(); { const t = $("btnQuitT"); if (t) t.textContent = run && run.mode === "night" ? "Nachtdienst beenden, zum Hauptmenü" : "Speichern und zum Hauptmenü"; } saveCheckpoint(); mode = "pause"; clearInputs(); audioHold(true); openSettingsUi(false); show("ovPause"); try { if (document.exitPointerLock) document.exitPointerLock(); } catch (_) {} setTimeout(() => $("btnResume").focus({ preventScroll: true }), 30); }
+function resume() { if (mode === "settings") { document.body.classList.remove("set-title"); mode = "title"; show("ovTitle"); refreshTitle(); return; } if (mode !== "pause") return; show(null); mode = "play"; audioHold(false); }
+/* paused means paused: the audio clock stops too, so rain, voices and every sound already on its way wait exactly where they are.
+   Trying a sound in the settings wakes it up again (initAudio). */
+let held = false;
+function audioHold(on) { held = on; try { if (!actx) return; if (on && actx.state === "running") actx.suspend(); else if (!on && actx.state !== "running") actx.resume(); } catch (e) {} }
 /* the same settings card serves the pause menu and the title screen */
 let fpsNow = 0;
 function openSettingsUi(fromTitle) {
@@ -295,7 +299,7 @@ $("btnPlan").addEventListener("click", () => { if (run.mode === "mission") openM
 $("btnTour").addEventListener("click", () => { resume(); setTimeout(() => startTour(run && run.mode === "night" ? TOUR_NIGHT : TOUR), 50); });
 $("btnGuidePause").addEventListener("click", () => showItemGuide(null));
 $("btnGuide").addEventListener("click", () => showItemGuide(null));
-$("btnQuit").addEventListener("click", () => { if (run && run.mode === "night" && !confirm("Den Nachtdienst abbrechen? Ein Nachtdienst lässt sich nicht speichern.")) return; saveNow(); hidePopups(); endCall(); newRun(); loadFloor(0); mode = "title"; show("ovTitle"); refreshTitle(); });
+$("btnQuit").addEventListener("click", () => { if (run && run.mode === "night" && !confirm("Den Nachtdienst abbrechen? Ein Nachtdienst lässt sich nicht speichern.")) return; saveNow(); hidePopups(); endCall(); audioHold(false); newRun(); loadFloor(0); mode = "title"; show("ovTitle"); refreshTitle(); });
 onTap($("mission"), () => { if (!$("mission").classList.contains("open")) { freshNote(); sfx.tick(); } else if (run.mode === "mission") openMC(); });
 /* each game starts with the pager open; after 5 seconds it folds away by itself. A tap brings it back. */
 let hudFoldT = null;
@@ -340,7 +344,7 @@ function applyShadows() {
 }
 const bindSet = (id, key, prop = "checked", cast = v => v) => { const el = $(id); el[prop] = settings[key]; el.addEventListener(prop === "checked" ? "change" : "input", () => { settings[key] = cast(el[prop]); saveSettings(); if (key === "sound" && master) master.gain.value = settings.sound ? 1 : 0; if (key === "navi") naviT = 0; }); };
 $("setGfx").addEventListener("change", () => { settings.gfx = $("setGfx").value; if (settings.gfx === "auto") settings.autoTier = guessTier(); applyGfx(); });
-bindSet("setVol", "vol", "value", Number); bindSet("setMus", "mus", "value", Number); $("setVol").addEventListener("input", syncSound); $("setVol").addEventListener("change", () => sfx.ding && sfx.ding());
+bindSet("setVol", "vol", "value", Number); bindSet("setMus", "mus", "value", Number); $("setVol").addEventListener("input", syncSound); $("setVol").addEventListener("change", () => { initAudio(); sfx.ding && sfx.ding(); });
 bindSet("setSens", "sens", "value", Number); bindSet("setInvert", "invert"); bindSet("setSound", "sound"); bindSet("setBob", "bob"); bindSet("setNavi", "navi");
 // sound on/off from the HUD and the title (the pause menu has the same switch)
 function syncSound() { const on = !!settings.sound; for (const id of ["btnSound", "btnSoundTitle"]) { $(id).textContent = on ? "🔊" : "🔇"; $(id).setAttribute("aria-pressed", String(!on)); } $("setSound").checked = on; if (master) master.gain.value = on ? (settings.vol ?? .9) : 0; if (actx && typeof unlockPlayback === "function") unlockPlayback(); }
@@ -653,9 +657,10 @@ function appH() {
 function resize() { const w = innerWidth, h = appH(); document.documentElement.style.setProperty("--app-h", h + "px"); document.body.classList.toggle("land", w > h && h < 600); if (run && level) renderInv(); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 78 : 66; camera.updateProjectionMatrix(); }
 addEventListener("resize", resize); addEventListener("orientationchange", () => setTimeout(resize, 350));
 
-let last = performance.now();
+let last = performance.now(), pausedMs = 0;
 function frame(now) {
   if (fightOn) { last = now; requestAnimationFrame(frame); return; } // the fight has the screen to itself
+  if (held) pausedMs += now - last; // the scene's own clock stands still in the pause menu (and in whatever you open from there)
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   if (mode === "outro" && outro) { updateOutro(dt); if (outro) { renderer.render(outro.sc, outro.cam); requestAnimationFrame(frame); return; } }
   if (mode === "play" && !document.hidden) update(dt);
@@ -670,7 +675,8 @@ function frame(now) {
     applyEnv();
   }
   if (mode === "cpr" && cpr) { const ph = ((now - cpr.t0) % cpr.period) / cpr.period; $("cprHeart").style.transform = `scale(${1 + .18 * Math.max(0, 1 - ph * 4)})`; }
-  render(now / 1000, dt);
+  if (flatTone && !(run && run.rea && !run.rea.done && run.mode === "night")) flatlineStop(); // the flatline never outlives its emergency (quit, game over, ROSC)
+  render((now - pausedMs) / 1000, held ? 0 : dt);
   requestAnimationFrame(frame);
 }
 
