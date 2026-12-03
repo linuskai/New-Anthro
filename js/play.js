@@ -636,16 +636,26 @@ function reaClockTick() {
   el.querySelector(".rc-d").textContent = m + " m"; el.classList.toggle("hurry", t <= 20);
 }
 function clearRea() { if (run && run.rea && run.rea.mesh && level) level.group.remove(run.rea.mesh); if (run) run.rea = null; reaLight.intensity = 0; flatlineStop(); }
-/* survival: while somebody has no pulse, the monitor gives the asystole alarm, like on the ICU (red alarm, IEC high priority):
-   ta-ta-ta – ta-ta … ta-ta-ta – ta-ta, a short breath, and again. Faint and muffled from far away, louder and clearer with
-   every step closer, along the corridors rather than through the walls. It stops with the pulse. */
-const ASY_PULSES = [0, .23, .46, .94, 1.17, 1.95, 2.18, 2.41, 2.89, 3.12], ASY_EVERY = 5.4;
+/* survival: while somebody has no pulse, the monitor alarms like on the ICU (red alarm, IEC high priority:
+   ta-ta-ta – ta-ta … ta-ta-ta – ta-ta), and between the alarms runs the flatline itself: one long tone that wavers a little.
+   Then the alarm again. Faint and muffled from far away, louder and clearer with every step closer, along the corridors
+   rather than through the walls. It stops with the pulse. */
+const ASY_PULSES = [0, .23, .46, .94, 1.17, 1.95, 2.18, 2.41, 2.89, 3.12], ASY_FLAT = [3.6, 8.6], ASY_EVERY = 9;
 let asyWave = null, flatTone = null;
-function asyVoice(dest) { // one monitor speaker: a bright beep with a few overtones
+function asyVoice(dest) { // one monitor speaker: the alarm (a bright beep with a few overtones) and the flatline (a plain tone, wavering slightly)
   if (!asyWave) asyWave = actx.createPeriodicWave(new Float32Array(6), new Float32Array([0, 1, .32, .2, .12, .07]));
-  const o = actx.createOscillator(), env = actx.createGain(); o.setPeriodicWave(asyWave); o.frequency.value = 960; env.gain.value = 0; o.connect(env).connect(dest); o.start(); return { o, env };
+  const o = actx.createOscillator(), env = actx.createGain(); o.setPeriodicWave(asyWave); o.frequency.value = 960; env.gain.value = 0; o.connect(env).connect(dest);
+  const f = actx.createOscillator(), trem = actx.createGain(), fenv = actx.createGain(), wob = actx.createOscillator(), wobG = actx.createGain(), lfo = actx.createOscillator(), lfoG = actx.createGain();
+  f.type = "sine"; f.frequency.value = 1000; wob.frequency.value = .23; wobG.gain.value = 5; wob.connect(wobG).connect(f.frequency); // the pitch drifts a few hertz
+  lfo.frequency.value = .7; lfoG.gain.value = .12; trem.gain.value = 1; lfo.connect(lfoG).connect(trem.gain); // and the level breathes a little
+  fenv.gain.value = 0; f.connect(trem).connect(fenv).connect(dest);
+  for (const x of [o, f, wob, lfo]) x.start();
+  return { o, env, fenv, stop: t => { for (const x of [o, f, wob, lfo]) x.stop(t); } };
 }
-function asyBurst(env, t0) { const g = env.gain; for (const p of ASY_PULSES) { const t = t0 + p; g.setValueAtTime(0, t); g.linearRampToValueAtTime(1, t + .012); g.setValueAtTime(1, t + .135); g.linearRampToValueAtTime(0, t + .16); } }
+function asyBurst(v, t0, flatTo = ASY_FLAT[1]) {
+  const g = v.env.gain; for (const p of ASY_PULSES) { const t = t0 + p; g.setValueAtTime(0, t); g.linearRampToValueAtTime(1, t + .012); g.setValueAtTime(1, t + .135); g.linearRampToValueAtTime(0, t + .16); }
+  const fl = v.fenv.gain, a = t0 + ASY_FLAT[0], b = t0 + flatTo; fl.setValueAtTime(0, a); fl.linearRampToValueAtTime(.5, a + .06); fl.setValueAtTime(.5, b); fl.linearRampToValueAtTime(0, b + .1);
+}
 function flatlineTick(dt) {
   const r = run && run.rea;
   if (!(r && !r.done && run.mode === "night" && actx && master)) { flatlineStop(); return; }
@@ -654,7 +664,7 @@ function flatlineTick(dt) {
   }
   const f = flatTone, now = actx.currentTime;
   if (f.next < now) f.next = now + .05;
-  while (f.next < now + .5) { asyBurst(f.env, f.next); f.next += ASY_EVERY; }
+  while (f.next < now + .5) { asyBurst(f, f.next); f.next += ASY_EVERY; }
   if ((f.pathT -= dt) <= 0) { f.pathT = 1; f.dm = distMap(r.x, r.y, playerPass); } // the sound finds its way round the corners
   const pd = f.dm ? f.dm[Math.floor(player.y) * GW + Math.floor(player.x)] : -1, eu = Math.hypot(r.x + .5 - player.x, r.y + .5 - player.y);
   const d = pd >= 0 ? Math.max(eu, pd) : eu * 1.6, k = 1 / (1 + (Math.max(0, d - 1) / 3.2) ** 2); // 1 next to the patient, ~0.17 at 8 tiles, ~0.03 at 20
@@ -662,7 +672,7 @@ function flatlineTick(dt) {
 }
 function flatlineStop() {
   if (!flatTone) return; const f = flatTone; flatTone = null;
-  try { const t = actx.currentTime; f.env.gain.cancelScheduledValues(t); f.g.gain.cancelScheduledValues(t); f.g.gain.setTargetAtTime(0, t, .03); f.o.stop(t + .25); } catch (e) {}
+  try { const t = actx.currentTime; f.env.gain.cancelScheduledValues(t); f.fenv.gain.cancelScheduledValues(t); f.g.gain.cancelScheduledValues(t); f.g.gain.setTargetAtTime(0, t, .03); f.stop(t + .25); } catch (e) {}
 }
 
 function startRea(x, y, timeout, mandatory) {
@@ -1029,6 +1039,15 @@ function foundTalk(e) {
 /* while you treat an emergency (from the alarm to the last compression, while you tend to a patient, and a few seconds after) nobody hunts you */
 const nightTruce = () => !!run && run.mode === "night" && ((run.rea && !run.rea.done) || !!(player.channel && player.channel.task) || (run.truceT || 0) > 0);
 function nightDeath() { if (mode === "dying" || mode === "over") return; clearRea(); run.died = true; mode = "dying"; clearInputs(); sfx.stinger(); setMsg("Zu spät. Der Monitor zeigt eine Linie. Sie ist gerade.", 3, true); setTimeout(() => showGameOver(), 1600); }
+/* found: for a moment the skulls stand big in the top-left corner (2 von 3), the newest one last */
+function foundFlash(n) {
+  document.querySelectorAll(".found-flash").forEach(x => x.remove());
+  const el = document.createElement("div"); el.className = "found-flash"; let h = "";
+  for (let i = 0; i < 3; i++) h += i < n ? `<span class="dead${i === n - 1 ? " new" : ""}">☠&#xFE0E;</span>` : '<span class="alive">♥&#xFE0E;</span>';
+  el.innerHTML = `<div class="ff-row">${h}</div><b>${n} von 3 gefunden</b>`;
+  document.body.appendChild(el); const life = n >= 3 ? 1450 : 3800;
+  setTimeout(() => el.classList.add("out"), life - 500); setTimeout(() => el.remove(), life);
+}
 function nightCaught(e) {
   if (nightTruce()) return;
   run.found = (run.found || 0) + 1; const n = run.found, t = TYPES[e.type];
@@ -1037,6 +1056,7 @@ function nightCaught(e) {
   const sc = document.createElement("div"); sc.className = "jumpscare"; const url = portraitFor(e.person.sp);
   sc.innerHTML = `${url ? `<img src="${url}" alt="">` : `<span class="js-emo">${t.av}</span>`}<b>GEFUNDEN ${n}/3</b><small>${esc(e.name)}: „${esc(pick(t.barks))}“</small>`;
   document.body.appendChild(sc); setTimeout(() => sc.remove(), 1500);
+  foundFlash(n);
   player.inv = 4; e.stun = 6; e.aw = 0; e.state = "idle"; e.hunter = false;
   { const [x, y] = farthestTile(); e.x = x + .5; e.y = y + .5; e.tx = x; e.ty = y; } // they shuffle off somewhere else
   if (n >= 3) { mode = "dying"; clearInputs(); setTimeout(() => showGameOver(), 1500); }

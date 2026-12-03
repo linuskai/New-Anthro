@@ -227,7 +227,7 @@ function ambienceTick(dt) {
   // the voice keeps its own clock (as often as before); everything else comes more rarely
   if (run.hour !== run.chimeHour) { if (run.chimeHour != null && run.hour >= 1) { sfx.chime(); if (Math.random() < .5) setMsg(pick(["Eine Spieluhr. Jede volle Stunde. Auf der Kinderstation, die seit 2015 geschlossen ist.", "Die Spieluhr schlägt die Stunde. Etwas langsamer als letztes Mal."]), 3.5, true); } run.chimeHour = run.hour; } // the music box marks every full hour
   if ((run.thumpT = (run.thumpT ?? 35) - dt) <= 0) { run.thumpT = 40 + Math.random() * 35; sfx.thump(); if (Math.random() < .35) setMsg(pick(["Drei Schläge. Hinter der Wand. Dahinter ist nur der Schacht.", "Jemand klopft. Von innen. Im Wäscheschacht."]), 3, true); }
-  if ((run.moanT = (run.moanT ?? 12) - dt) <= 0) { run.moanT = 13 + Math.random() * 11; sfx.moan(); if (Math.random() < .15) setMsg(pick(["Irgendwo singt jemand. Ohne Worte.", "Eine Stimme. Weit weg. Oder ganz nah.", "Das war der Wind. Hier gibt es keinen Wind."]), 3, true); }
+  if ((run.moanT = (run.moanT ?? 8) - dt) <= 0) { run.moanT = 8 + Math.random() * 8; sfx.moan(); if (Math.random() < .15) setMsg(pick(["Irgendwo singt jemand. Ohne Worte.", "Eine Stimme. Weit weg. Oder ganz nah.", "Das war der Wind. Hier gibt es keinen Wind."]), 3, true); }
   if ((run.ambT = (run.ambT ?? 30) - dt) > 0) return;
   run.ambT = 45 + Math.random() * 35;
   const late = run.hour >= 3, k = pick(late ? ["undead", "breath", "undead"] : ["undead", "breath"]);

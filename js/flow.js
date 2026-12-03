@@ -166,6 +166,18 @@ function buildRoster(ending) {
     else { const free = []; for (let d = 1; d <= days; d++) if (!cells[d] && (first + d - 1) % 7 < 5) free.push(d); if (free.length) { cells[pick(free)] = code; ok = true; } }
     if (!ok) overflow.push(code);
   }
+  let revenge = 0;
+  if (run.rosterRevenge) { // lost: the roster takes revenge. Something at least every four days.
+    let last = 0;
+    for (let d = 1; d <= days; d++) {
+      if (cells[d]) { last = d; continue; }
+      if (d - last < 4) continue;
+      const dd = last + 1 + Math.floor(Math.random() * (d - last)), wd = (first + dd - 1) % 7;
+      if (wd === 5 && dd < days && !cells[dd + 1]) { cells[dd] = cells[dd + 1] = "WE"; last = dd + 1; }
+      else { cells[dd] = wd >= 5 ? pick(["WE", "24"]) : pick(["N", "N", "24", "RB"]); last = dd; }
+      d = last; revenge++;
+    }
+  }
   const monthName = new Date(y, m, 1).toLocaleDateString("de-DE", { month: "long", year: "numeric" });
   const quit = ending && ending !== "stay";
   let html = `<h3>${quit ? "Dein alter Dienstplan" : "Dein Dienstplan"} · ${monthName}</h3><div class="cal">`;
@@ -176,7 +188,7 @@ function buildRoster(ending) {
   const cnt = run.duties.length;
   if (quit) html += `<div class="legend-line">${cnt ? `Gekündigt. Diese ${cnt} Dienst${cnt > 1 ? "e macht" : " macht"} jetzt Dr. Kurz. Sorry, Dr. Kurz.` : "Gekündigt, ohne offene Dienste. Dr. Kurz weint trotzdem."}</div>`;
   else if (!cnt) html += '<div class="legend-line">Komplett leer. Das gab es noch nie. Mach einen Screenshot.</div>';
-  else html += `<div class="legend-line">${Object.entries(DUTIES).map(([k, v]) => `<span><b class="d-${k}">${k}</b> ${v}</span>`).join("")}${overflow.length ? `<span>+${overflow.length} weitere im Folgemonat</span>` : ""}</div>`;
+  else html += `<div class="legend-line">${Object.entries(DUTIES).map(([k, v]) => `<span><b class="d-${k}">${k}</b> ${v}</span>`).join("")}${overflow.length ? `<span>+${overflow.length} weitere im Folgemonat</span>` : ""}${revenge ? `<span>+${revenge} nachgetragen von der Personalabteilung</span>` : ""}</div>`;
   $("roster").innerHTML = html;
 }
 function fillStats(ending) {
@@ -204,7 +216,7 @@ function showGameOverCard(reason, why) {
 function showGameOver() {
   hidePopups(); clearInputs();
   const L = LEVELS[run.idx];
-  run.duties.push("N");
+  run.duties.push("N"); run.rosterRevenge = true;
   if (run.mode === "night") {
     typeof track === "function" && track("night_lost", { place: run.place, tasks: run.nightDone, found: run.found || 0 });
     $("endEyebrow").textContent = nightPlace() + " · " + fmtTime(run.minutes); $("endTitle").textContent = (run.found || 0) >= 3 ? "Gefunden" : "Eingeschlafen";
@@ -256,17 +268,18 @@ function showEndScreen(key, n) {
 
 // ---------- pause & settings ----------
 /* very rarely the pause menu flickers and says what it really thinks. Then it is the pause menu again. */
-function pauseGlitch() {
+function pauseGlitch(done) {
   const r = $("btnResume").firstElementChild, q = $("btnQuitT"), r0 = r.textContent, q0 = q.textContent;
   setTimeout(() => {
     if (mode !== "pause") return;
     document.getElementById("ovPause").classList.add("glitch"); tone(55, 0, .9, "sawtooth", .05, 40); noise(0, .5, 900, 2, .04);
     r.textContent = pick(["Du kannst nicht gehen.", "Du kommst hier nie mehr raus.", "Weiter. Immer weiter.", "Es gibt kein Danach."]);
     q.textContent = pick(["Es gibt kein Hauptmenü.", "Feierabend: nicht gefunden.", "Hauptmenü wurde eingespart."]);
-    setTimeout(() => { document.getElementById("ovPause").classList.remove("glitch"); r.textContent = r0; q.textContent = q0; }, 1100 + Math.random() * 500);
+    setTimeout(() => { document.getElementById("ovPause").classList.remove("glitch"); r.textContent = r0; q.textContent = q0; done && done(); }, 1100 + Math.random() * 500);
   }, 700 + Math.random() * 1200);
 }
-function pause() { if (mode !== "play") return; if (Math.random() < (run && run.mode === "night" ? .1 : .035)) pauseGlitch(); { const t = $("btnQuitT"); if (t) t.textContent = run && run.mode === "night" ? "Nachtdienst beenden, zum Hauptmenü" : "Speichern und zum Hauptmenü"; } saveCheckpoint(); mode = "pause"; clearInputs(); audioHold(true); openSettingsUi(false); show("ovPause"); try { if (document.exitPointerLock) document.exitPointerLock(); } catch (_) {} setTimeout(() => $("btnResume").focus({ preventScroll: true }), 30); }
+function pause() { if (mode !== "play") return; const glitch = Math.random() < (run && run.mode === "night" ? .1 : .035); { const t = $("btnQuitT"); if (t) t.textContent = run && run.mode === "night" ? "Nachtdienst beenden, zum Hauptmenü" : "Speichern und zum Hauptmenü"; } saveCheckpoint(); mode = "pause"; clearInputs();
+  if (glitch) { held = true; pauseGlitch(() => { if (held && mode === "pause") audioHold(true); }); } else audioHold(true); /* the glitch still gets its sound, then everything stops */ openSettingsUi(false); show("ovPause"); try { if (document.exitPointerLock) document.exitPointerLock(); } catch (_) {} setTimeout(() => $("btnResume").focus({ preventScroll: true }), 30); }
 function resume() { if (mode === "settings") { document.body.classList.remove("set-title"); mode = "title"; show("ovTitle"); refreshTitle(); return; } if (mode !== "pause") return; show(null); mode = "play"; audioHold(false); }
 /* paused means paused: the audio clock stops too, so rain, voices and every sound already on its way wait exactly where they are.
    Trying a sound in the settings wakes it up again (initAudio). */
