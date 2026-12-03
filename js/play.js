@@ -795,8 +795,8 @@ function updateStorm(dt) {
   nextBolt -= dt;
   level.winLook = windowInView() ? (level.winLook || 0) + dt : 0; // look out of a window for a moment: the storm answers
   if (level.winLook < 1.5 || nextBolt > 0) return;
-  level.winLook = 0; nextBolt = 16 + Math.random() * 10; boltT = .24; level.bolt2 = false; if (level.boltCv) redrawBolt(level); applyEnv && applyEnv(true);
-  const far = .6 + Math.random() * 1.4; setTimeout(() => sfx.thunder(far < 1.4), far * 1000); // the closer the storm, the sooner and the sharper
+  level.winLook = 0; nextBolt = 14 + Math.random() * 9; boltT = .24; level.bolt2 = false; if (level.boltCv) redrawBolt(level); applyEnv && applyEnv(true);
+  const far = .9 + Math.random() * 1.5; setTimeout(() => sfx.thunder(far < 1.7), far * 1000); // the closer the storm, the sooner and the sharper
 }
 
 // ---------- main update ----------
