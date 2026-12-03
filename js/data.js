@@ -1,6 +1,6 @@
 /* Hospital Escape 3D · game data (levels, people, items, dialogue content). Shared globals, loaded before world/level/game. */
 /* the version. When it changes, change it in three places: here, <meta name="hx-build"> in index.html, and CACHE in sw.js */
-const HX_BUILD = "67";
+const HX_BUILD = "68";
 /* the home-screen app sometimes starts with an old page from a cache while the scripts are new (or the other way round):
    then buttons are missing and the game hangs at the start. Clear every cache and load fresh, at most twice per tab. */
 function hxHeal(why) {
@@ -495,7 +495,7 @@ LEVELS.push({ key: "night", short: "5B · NACHTDIENST", name: "Station 5B · Nac
   objectives: [], exitText: "", lock: "Das Treppenhaus ist nachts verriegelt. Dienstende 07:00.",
   // a bigger ward with loops: two ring corridors, a cross corridor and side corridors, so you can always slip away (or get cornered)
   map: ["###################################", "#B::B#B::B#B::B#B::B#B::B#B::B#B:B#", "#::::#::::d::::#::x:d::::#::::d:9:#", "#::::#::::#::$:#::::#::::#::::#:::#", "##d####d####d####d####d####d####d##", "#........w....o.....N...Q.........#", "#..###d#####d###..##############..#", "#..#_____#:::::#..#:::::#::::::#..#", "#..#_S___#:::::#..#:::::#:w::::#..#", "#..#_____#:::::#..#::3::d::::::#..#", "#E.#__1__#::1::#.N#:::::#::9:::#..^", "#..#_____#:::::d..#:::::#::::::#..#", "#..#_____#::::M#..#::x::#::::w:#Q.#", "#..#_____#:::::#..#:::::#::::::#..#", "#..#############..###d#####d####..#", "#.....u....Q................w.....#", "##d####d####d####d####d####d####d##", "#::::#::::#:Q::#::::#::::#::x:#:::#", "#::$:d::::#::::d::::#::::d::::#:1:#", "#B::B#B::B#B::B#B::B#B::B#B::B#B:B#", "##d#########d#########d#########d##", "#w....u.....w.....o.......w....w..#", "#.######d#########d#########d####.#", "#.#::::::::::#::::::Y:::#:::::::#.#", "#.d:L::B:::::d::::::1:::d:::L:::#.#", "#.#::Y:::::w:#:::::B::::#::::w::d.#", "#.##########################.####.#", "#................................w#", "###################################"] });
-LEVELS.push({ extraDoors: [[23, 18]], key: "nightER", short: "ZNA · NACHTDIENST", name: "Zentrale Notaufnahme · Nachtdienst", floor: "EG", room: 0, env: "night", final: true, night: true,
+LEVELS.push({ extraDoors: [[23, 18]], lateDoors: [[31, 3]], key: "nightER", short: "ZNA · NACHTDIENST", name: "Zentrale Notaufnahme · Nachtdienst", floor: "EG", room: 0, env: "night", final: true, night: true,
   safeNames: [["PERSONALRAUM", "Die Tür klemmt. Gut so."]],
   plates: ["Putzkammer", "Notfall-CT", "Putzkammer", "Schockraum", "Personalraum", "Gipsraum", "Schockraum", "Ausnüchterung", "Lager", "Röntgen", "Kinder-Notfall", "Angehörige", "Lager"],
   tip: "Die Notaufnahme bei Nacht: Liegendanfahrt, Wartehalle, sechs Kabinen, Schockraum, Notfall-CT, Gipsraum, Ausnüchterung. Die Wartenden sind eingeschlafen. Im Stehen. Mit roten Augen. Manche wachen auf. Im Personalraum bist du sicher, aber nicht lange: Wer sich zu lange versteckt, wird geholt.",

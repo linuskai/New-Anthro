@@ -21,7 +21,7 @@ function unlockPlayback() {
   } catch (e) {}
 }
 document.addEventListener("pointerdown", () => { if (actx) unlockPlayback(); }, { passive: true });
-document.addEventListener("visibilitychange", () => { if (!document.hidden && actx && actx.state === "suspended") actx.resume().catch(() => {}); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && actx && actx.state === "suspended" && !held) actx.resume().catch(() => {}); }); // a paused game stays quiet until "Weiter"
 
 // ---------- adaptive score ----------
 const MUS = { t: null, step: 0, chase: 0, tension: 0, pad: null };

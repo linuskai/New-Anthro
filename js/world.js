@@ -17,7 +17,30 @@ const playerPass = (x, y) => !solidMove(cell(x, y)) || cell(x, y) === "d";
 /* doors: "d" closed, "," open. Enemies may open ordinary doors, never the ones into safe rooms. */
 let doorMap = new Map();
 const doorAt = (x, y) => doorMap.get(x + "," + y);
-const enemyPass = (x, y) => { const c = cell(x, y); if (c === "d" || c === ",") { const d = doorAt(x, y); return !!d && !d.safe; } return !solidMove(c) && c !== "_" && c !== "w"; };
+/* survival: a duty room is only a refuge while its door is shut and nobody is inside.
+   Leave the door open and patients (and Hildegard) simply walk in. */
+function safeRooms() {
+  const lv = level; if (!lv || !lv.zone) return null;
+  if (lv.safeRoomMap) return lv.safeRoomMap;
+  const id = new Int16Array(GW * GH).fill(-1), rooms = [];
+  for (let i = 0; i < id.length; i++) if (lv.zone[i] === 3 && id[i] < 0) {
+    const room = { doors: [], occ: 0 }, q = [i]; id[i] = rooms.length;
+    while (q.length) {
+      const j = q.pop(), cx = j % GW, cy = (j / GW) | 0;
+      for (const [dx, dy] of DIRS) {
+        const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
+        const d = doorAt(nx, ny); if (d && d.safe && !room.doors.includes(d)) { room.doors.push(d); d.room = room; }
+        const k = ny * GW + nx; if (lv.zone[k] === 3 && id[k] < 0) { id[k] = rooms.length; q.push(k); }
+      }
+    }
+    rooms.push(room);
+  }
+  return (lv.safeRoomMap = { id, rooms });
+}
+const safeRoomOf = (x, y) => { const s = safeRooms(); if (!s || x < 0 || y < 0 || x >= GW || y >= GH) return null; const k = s.id[y * GW + x]; return k >= 0 ? s.rooms[k] : null; };
+const roomBreached = r => !!r && !!run && run.mode === "night" && (r.occ > 0 || r.doors.some(d => d.open));
+const safeRoomOpen = (x, y) => roomBreached(safeRoomOf(x, y));
+const enemyPass = (x, y) => { const c = cell(x, y); if (c === "d" || c === ",") { const d = doorAt(x, y); if (!d) return false; if (!d.safe) return true; if (!run || run.mode !== "night") return false; if (!d.room) safeRooms(); return d.open || roomBreached(d.room); } if (c === "_") return safeRoomOpen(x, y); return !solidMove(c) && c !== "w"; };
 const blockedAt = (x, y) => {
   const tx = Math.floor(x), ty = Math.floor(y), c = cell(tx, ty);
   if (solidMove(c)) return true;

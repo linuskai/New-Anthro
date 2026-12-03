@@ -22,7 +22,8 @@ const missionFloors = () => mission().floors;
 const isLastFloor = () => run.mode === "mission" && run.step >= missionFloors().length - 1;
 const nextLevel = () => LEVELS[missionFloors()[run.step + 1]];
 const floorLabel = i => LEVELS[i].short.split(" · ")[1] || LEVELS[i].short;
-const playerSafe = () => cell(Math.floor(player.x), Math.floor(player.y)) === "_";
+const onSafeTile = () => cell(Math.floor(player.x), Math.floor(player.y)) === "_";
+const playerSafe = () => onSafeTile() && !safeRoomOpen(Math.floor(player.x), Math.floor(player.y)); // survival: open door = no refuge
 
 function loadFloor(idx) {
   clearRea(); if (typeof gfxDirty !== "undefined") gfxDirty = false;

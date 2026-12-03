@@ -46,6 +46,9 @@ function spawnEnemy(lv, type, x, y, r) {
 function buildLevel(idx) {
   disposeLevel();
   const L = LEVELS[idx], env = ENV[L.env], theme = env.theme;
+  /* doors added to a finished floor later (the CT got a second door): the wall stays a wall while the floor is dressed,
+     so every dice roll lands where it always did, and only at the very end does the door get cut in */
+  const lateDoor = new Set((L.lateDoors || []).map(([a, b]) => a + "," + b)), ghostFace = (x, y, dx, dy) => lateDoor.has((x + dx) + "," + (y + dy));
   grid = L.map.map(r => r.split("")); GW = grid[0].length; GH = grid.length;
   const group = new THREE.Group();
   const lv = { idx, group, stink: [], curtains: [], enemies: [], friends: [], items: [], papers: [], transports: [], props: [], hazards: [], flickers: [], secrets: [], spawns: [], drips: [], clocks: [], windows: [], safeRooms: [],
@@ -84,7 +87,7 @@ function buildLevel(idx) {
   const regionOf = (x, y) => regs.find(rg => rg.tiles.some(([a, b]) => a === x && b === y));
 
   // floor & ceiling
-  buildFloors(lv, theme);
+  lv.lateDoor = lateDoor; buildFloors(lv, theme);
   const ct = ceilTex(theme); ct.wrapS = ct.wrapT = THREE.RepeatWrapping; ct.repeat.set(GW * 2, GH * 2);
   const ceilMat = new THREE.MeshStandardMaterial({ map: ct, roughness: .95 });
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(GW * S, GH * S), ceilMat);
@@ -116,12 +119,15 @@ function buildLevel(idx) {
     const th = Math.atan2(-dx, -dy), cx = (x + .5) * S + dx * (S / 2 - .05), cz = (y + .5) * S + dy * (S / 2 - .05);
     skirt.setMatrixAt(i, q4.makeRotationY(th).multiply(m4.makeScale(S, .12, .03)).setPosition((x + .5) * S + dx * (S / 2 - .015), .06, (y + .5) * S + dy * (S / 2 - .015)));
   });
+  const zero4 = new THREE.Matrix4().makeScale(0, 0, 0);
+  if (lateDoor.size) { railFaces.forEach((f, i) => { if (ghostFace(...f)) rail.setMatrixAt(i, zero4); }); faces.forEach((f, i) => { if (ghostFace(...f)) skirt.setMatrixAt(i, zero4); }); }
   if (railTheme) group.add(rail);
   group.add(skirt);
   // contact shadow where floor meets wall
   const aoMat = new THREE.MeshBasicMaterial({ map: aoTex(), transparent: true, depthWrite: false, opacity: env.dark ? .6 : .85 }); lv.perMat.push(aoMat);
   const ao = new THREE.InstancedMesh(GEO.plane, aoMat, Math.max(1, faces.length));
   faces.forEach(([x, y, dx, dy], i) => { const th = Math.atan2(dx, dy); ao.setMatrixAt(i, q4.makeRotationY(th).multiply(m4.makeRotationX(-Math.PI / 2)).multiply(m4.makeScale(S, .55, 1)).setPosition((x + .5) * S + dx * (S / 2 - .275), .008, (y + .5) * S + dy * (S / 2 - .275))); });
+  if (lateDoor.size) faces.forEach((f, i) => { if (ghostFace(...f)) ao.setMatrixAt(i, zero4); });
   ao.renderOrder = 1; group.add(ao);
 
   // secret doors
@@ -231,7 +237,8 @@ function buildLevel(idx) {
     if (solidMove(grid[y][x]) && grid[y][x] !== "U") continue;
     const theta = Math.atan2(-dx, -dy);
     const cx = (x + .5) * S + dx * (S / 2 - .02), cz = (y + .5) * S + dy * (S / 2 - .02);
-    const place = (obj, yPos, inset = 0, along = 0) => { obj.position.set(cx - dx * inset + (dy !== 0 ? along : 0), yPos, cz - dy * inset + (dx !== 0 ? along : 0)); obj.rotation.y = theta; group.add(obj); return obj; };
+    const ghost = ghostFace(x, y, dx, dy); // a door goes here later: roll the dice as always, hang nothing
+    const place = (obj, yPos, inset = 0, along = 0) => { if (ghost) return obj; obj.position.set(cx - dx * inset + (dy !== 0 ? along : 0), yPos, cz - dy * inset + (dx !== 0 ? along : 0)); obj.rotation.y = theta; group.add(obj); return obj; };
     const planeM = (map, w, h, yy, inset = 0, transparent, along = 0) => { const mat = transparent ? new THREE.MeshStandardMaterial({ roughness: .8, map, transparent: true }) : lambert(0xffffff, map); if (transparent) lv.perMat.push(mat); const m = new THREE.Mesh(GEO.plane, mat); m.scale.set(w, h, 1); m.userData.face = [x, y, dx, dy, w, h, yy]; return place(m, yy, inset, along); };
     const v = r();
     if (isBorder(x + dx, y + dy) && v < .22 && env.storm !== undefined && theme !== "radio") {
@@ -375,12 +382,14 @@ function buildLevel(idx) {
       const g = idx === 2 ? stretcher() : hospitalBed({ blanket: pick([0x8fb7d9, 0xb9d3a8, 0xe8d8b8, 0xc8b8d8]), nightstand: lv.zone[y * GW + x] !== 1 });
       const pat = makePerson({ skin: rnd(SKIN), hair: rnd(HAIR), hairStyle: "messy", gown: true, shirt: 0x9cc6e6, noShadow: true });
       pat.group.rotation.x = -Math.PI / 2 + (idx === 2 ? 0 : .16); pat.group.position.set(0, idx === 2 ? .93 : .7, .95); pat.group.scale.setScalar(.95); g.add(pat.group);
-      g.add(at(sprite(labelTex(idx === 2 ? "CT-LIEGE" : "FLURBETT " + (7 + Math.floor(r() * 20)) + " VON 23", "#7b8a85", "#fff"), 1.4, .22), 0, 1.6, 0));
+      const bedNo = idx === 2 ? 0 : 7 + Math.floor(r() * 20);
+      g.add(at(sprite(labelTex(idx === 2 ? "CT-LIEGE" : "FLURBETT " + bedNo + " VON 23", "#7b8a85", "#fff"), 1.4, .22), 0, 1.6, 0));
       g.position.set(wx, 0, wz); g.rotation.y = alongZ ? 0 : Math.PI / 2; group.add(g);
-      if (wantMon && idx !== 2) { // a bedside monitor at the head of the bed, on the side where there is floor
+      if ((wantMon || bedNo === 20) && idx !== 2) { // a bedside monitor at the head of the bed, on the side where there is floor. Flurbett 20 always has one.
+        const rr = wantMon ? r : lv.r2; // the extra monitor draws from the side stream, so the rest of the floor stays where it was
         const n = DIRS.find(([dx, dy]) => openTile(x + dx, y + dy)) || [1, 0], side = (alongZ ? n[0] : -n[1]) || 1;
         const mo = bedMonitor(); mo.g.position.set(side * .78, 0, -.55); mo.g.rotation.y = side > 0 ? -.5 : .5; g.add(mo.g);
-        const mon = { ...mo, x: x + .5, y: y + .5, hr: monHr, spo2: monSp, f: 560 + (monSp - 85) * 32, t: r(), phase0: r() * 2, flat: 0 };
+        const mon = { ...mo, x: x + .5, y: y + .5, hr: monHr, spo2: monSp, f: 560 + (monSp - 85) * 32, t: rr(), phase0: rr() * 2, flat: 0 };
         drawMonitor(mon, 0); (lv.monitors || (lv.monitors = [])).push(mon);
       }
     } else if (ch === "T") {
@@ -607,6 +616,19 @@ function buildLevel(idx) {
       lv.beacons.push({ mesh: b, mat, p: i * .7 });
     });
     { const [x, y] = lv.stink[0], sg = sprite(labelTex("☣ GIFTGAS · LÜFTUNG AUS", "#c0322a", "#fff"), 1.8, .3); sg.position.set((x + .5) * S, 2.55, (y + .5) * S); group.add(sg); dyn(sg); lv.gasSign = sg; }
+  }
+  for (const [x, y] of L.lateDoors || []) {
+    const key = x + "," + y; if (!lv.wallIdx.has(key)) continue;
+    lv.wallMesh.setMatrixAt(lv.wallIdx.get(key), zero4); lv.wallMesh.instanceMatrix.needsUpdate = true;
+    // whatever hangs on that bit of wall or stands right in front of it has to go
+    const ax = cell(x - 1, y) !== "#" && cell(x + 1, y) !== "#", lo = new THREE.Vector3(), hi = new THREE.Vector3();
+    if (ax) { lo.set(x * S - .9, 0, y * S + .3); hi.set((x + 1) * S + .9, WALL_H - .2, (y + 1) * S - .3); } else { lo.set(x * S + .3, 0, y * S - .9); hi.set((x + 1) * S - .3, WALL_H - .2, (y + 1) * S + .9); }
+    const box = new THREE.Box3(lo, hi), bb = new THREE.Box3(), size = new THREE.Vector3(); group.updateMatrixWorld(true);
+    const gone = group.children.filter(o => !o.isInstancedMesh && !bb.setFromObject(o).isEmpty() && bb.getSize(size).length() < 8 && bb.intersectsBox(box));
+    gone.forEach(o => group.remove(o)); lv.lateCleared = gone.length;
+    const inner = DIRS.map(([dx, dy]) => regionOf(x + dx, y + dy)).find(Boolean);
+    lv.nextSafeName = null; buildDoor(lv, x, y, theme, inner && inner.doorNum || "0.99", inner && inner.doorPlate || "");
+    grid[y][x] = "d";
   }
   lv.merged = mergeStatic(group, lv.perGeo);
   scene.add(group);
