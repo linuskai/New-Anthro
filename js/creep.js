@@ -88,12 +88,13 @@ function lightboxModel() {
   return { g, film, cv, ctx: cv.getContext("2d"), tex, glow };
 }
 function redrawFilm(b) { b.ctx.setTransform(2, 0, 0, 2, 0, 0); drawFilm(b.ctx, b.cv.width / 2, b.cv.height / 2, b); b.ctx.setTransform(1, 0, 0, 1, 0, 0); b.tex.needsUpdate = true; }
+const nearMirror = (x, y) => (LEVELS[run.idx].mirrors || []).some(m => Math.abs(m[0] - x) + Math.abs(m[1] - y) < 3);
 /* put four lightboxes on walls in the night map, far from the start, on corridor or room walls with nothing in front */
 function placeHandBoxes() {
   if (!level || level.handBoxes) return; level.handBoxes = [];
   const spots = [];
   for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) {
-    if (cell(x, y) !== ".") continue;
+    if (cell(x, y) !== "." || nearMirror(x, y)) continue;
     for (const [dx, dy] of DIRS) if (cell(x + dx, y + dy) === "#" && cell(x - dx, y - dy) === "." && Math.hypot(x - player.x, y - player.y) > 8) spots.push([x, y, dx, dy]);
   }
   spots.sort(() => Math.random() - .5);
@@ -390,7 +391,7 @@ function placeTVs() {
   if (!level || level.tvs) return; level.tvs = [];
   const spots = [];
   for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) {
-    if (cell(x, y) !== ".") continue;
+    if (cell(x, y) !== "." || nearMirror(x, y)) continue;
     for (const [dx, dy] of DIRS) if (cell(x + dx, y + dy) === "#" && !(level.opened && level.opened.has((x + dx) + "," + (y + dy))) && cell(x - dx, y - dy) === "." && cell(x - 2 * dx, y - 2 * dy) === ".") spots.push([x, y, dx, dy]);
   }
   spots.sort(() => Math.random() - .5);
@@ -470,8 +471,11 @@ function placeOil() {
   const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: .05, metalness: .6, depthWrite: false }); level.perMat.push(mat);
   for (const [x, y] of c) {
     if (level.oil.length >= 3) break; if (level.oil.some(o => Math.hypot(o[0] - x, o[1] - y) < 8)) continue;
-    const m = new THREE.Mesh(GEO.plane, mat); m.rotation.x = -Math.PI / 2; m.rotation.z = Math.random() * 6; m.scale.set(1.5, 1.2, 1); m.position.set((x + .5) * S, .014, (y + .5) * S); dyn(m); level.group.add(m);
-    level.oil.push([x, y]); level.hazards.push({ kind: "o", oil: true, x: x + .5, y: y + .5, cd: 0 });
+    // small, and to one side of the corridor (towards a wall, never in front of a door): you can walk round it if you see it
+    const alongZ = DIRS.some(([a, b]) => b && cell(x, y + b) === "."), sides = [[0, -1], [0, 1], [-1, 0], [1, 0]].filter(([a, b]) => alongZ ? b === 0 : a === 0);
+    const side = sides.find(([a, b]) => cell(x + a, y + b) === "#") || sides[0], ox = side[0] * .26, oy = side[1] * .26;
+    const m = new THREE.Mesh(GEO.plane, mat); m.rotation.x = -Math.PI / 2; m.rotation.z = (alongZ ? Math.PI / 2 : 0) + (Math.random() - .5) * .5; m.scale.set(1.1, .8, 1); m.position.set((x + .5 + ox) * S, .014, (y + .5 + oy) * S); dyn(m); level.group.add(m);
+    level.oil.push([x, y]); level.hazards.push({ kind: "o", oil: true, small: true, x: x + .5 + ox, y: y + .5 + oy, cd: 0 });
   }
 }
 
@@ -479,6 +483,7 @@ function placeOil() {
 function creepTick(dt) {
   if (!run || run.mode !== "night" || !level || mode !== "play") return;
   if (!eyeVoiceBufs[0] || !eyeVoiceBufs[1]) loadEyeVoice(); // ready before the first eye
+  if (!level.mirrors) placeMirrors();
   handTick(dt, level.t || 0);
   tvTick(dt, level.t || 0);
   chairTick(dt);
@@ -489,4 +494,132 @@ function creepTick(dt) {
   if (run.hour < 1 || nightTruce() || playerSafe() || player.hidden) return;
   if ((run.peekT = (run.peekT ?? 45) - dt) > 0) return;
   run.peekT = startPeek() ? 80 + Math.random() * 70 : 8; // nothing fitting in view: try again soon
+}
+
+// ---------- 8. the mirror ----------
+/* two small mirrors per night map. Look in and you see yourself: a skull in a white coat. It grins, chatters, winks.
+   The glass shows a tiny second scene (only the skull, lit by your lamp), rendered from your own eye into a texture and laid
+   onto the glass in screen space, so it sits exactly where your reflection would be and moves with you like a reflection. */
+let mirrorRig = null;
+function mirrorRigMake() {
+  const sc = new THREE.Scene(); sc.fog = new THREE.Fog(0x000000, 2.4, 10);
+  const bone = new THREE.MeshLambertMaterial({ color: 0xe8dfc6 }), hole = new THREE.MeshBasicMaterial({ color: 0x020202 }), eyeM = new THREE.MeshBasicMaterial({ color: 0xff3020 }),
+    coat = new THREE.MeshLambertMaterial({ color: 0xf0f0ea }), steel = new THREE.MeshLambertMaterial({ color: 0x9aa3a6 });
+  const ball = new THREE.SphereGeometry(1, 22, 16), cube = new THREE.BoxGeometry(1, 1, 1), cyl = new THREE.CylinderGeometry(1, 1, 1, 12);
+  const add = (par, geo, mat, x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); par.add(m); return m; };
+  const head = new THREE.Group(), skull = new THREE.Group(), body = new THREE.Group(); head.add(skull); sc.add(head, body);
+  // eyes at the origin, the face looks along +z
+  add(skull, ball, bone, 0, .05, -.05, .1, .105, .118);                                  // cranium
+  add(skull, ball, bone, 0, -.028, .012, .086, .07, .086);                               // cheeks and upper jaw
+  for (const s of [-1, 1]) add(skull, ball, bone, s * .066, -.018, .03, .03, .028, .05); // cheekbones
+  const pupils = [], glowM = new THREE.SpriteMaterial({ map: glowTex("rgba(255,60,30,1)"), color: 0xff5030, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  for (const s of [-1, 1]) { add(skull, ball, hole, s * .036, .002, .068, .031, .029, .026); const pu = add(skull, ball, eyeM, s * .036, 0, .095, .0085, .0085, .004); const gl = new THREE.Sprite(glowM); gl.position.z = 1; gl.scale.set(5, 5, 1); pu.add(gl); pupils.push(pu); }
+  for (const s of [-1, 1]) add(skull, ball, hole, s * .008, -.034, .088, .009, .017, .01); // the nose hole, an upside-down heart
+  for (let i = 0; i < 8; i++) { const a = (i - 3.5) * .16; add(skull, cube, bone, Math.sin(a) * .052, -.066, .03 + Math.cos(a) * .052, .0115, .019, .008).rotation.y = a; }
+  const jaw = new THREE.Group(); jaw.position.set(0, -.058, -.02); skull.add(jaw);           // hinged at the back
+  add(jaw, ball, bone, 0, -.03, .05, .068, .026, .062); add(jaw, ball, bone, 0, -.038, .092, .028, .02, .02);
+  for (let i = 0; i < 8; i++) { const a = (i - 3.5) * .16; add(jaw, cube, bone, Math.sin(a) * .05, -.012, .05 + Math.cos(a) * .05, .011, .017, .008).rotation.y = a; }
+  skull.scale.setScalar(1.3); // a size bigger than life: it wants to be seen
+  // neck, collarbones, the white coat hanging open over ribs, a stethoscope, a name badge
+  for (let i = 0; i < 3; i++) add(body, cyl, bone, 0, -.17 - i * .045, -.03, .026, .032, .026);
+  const torso = new THREE.CylinderGeometry(.215, .17, .62, 18, 1, true, Math.PI * .14, Math.PI * 1.72); // open at the front
+  const coatIn = new THREE.MeshLambertMaterial({ color: 0xc8c8c0, side: THREE.BackSide });
+  for (const m of [coat, coatIn]) { const t = new THREE.Mesh(torso, m); t.position.set(0, -.62, -.03); t.scale.z = .62; body.add(t); }
+  for (const s of [-1, 1]) { add(body, ball, coat, s * .15, -.33, -.03, .1, .07, .1); add(body, cyl, bone, s * .075, -.31, .03, .007, .13, .007).rotation.z = s * 1.35; } // shoulders, collarbones
+  add(body, cube, hole, 0, -.6, -.05, .2, .56, .16); // the dark inside
+  add(body, cyl, bone, 0, -.58, .03, .012, .42, .012); // the sternum
+  for (let i = 0; i < 5; i++) { const rib = new THREE.Mesh(new THREE.TorusGeometry(.085 - i * .004, .008, 5, 14, Math.PI * .9), bone); rib.position.set(0, -.42 - i * .062, -.04); rib.rotation.set(Math.PI / 2, 0, Math.PI * .05); rib.scale.set(1, .75, 1); body.add(rib); }
+  for (const s of [-1, 1]) add(body, cube, coat, s * .11, -.6, .07, .045, .6, .02).rotation.z = -s * .05; // lapels, open
+  const steth = new THREE.Mesh(new THREE.TorusGeometry(.13, .008, 6, 20, Math.PI), steel); steth.position.set(0, -.36, .07); steth.rotation.z = Math.PI; body.add(steth);
+  add(body, cyl, steel, .13, -.52, .085, .02, .01, .02).rotation.x = Math.PI / 2;
+  add(body, cube, new THREE.MeshLambertMaterial({ color: 0xc0322a }), -.15, -.5, .085, .07, .036, .01); // name badge
+  const lamp = new THREE.PointLight(0xfff0d8, 1.2, 7, 1.4); sc.add(lamp); sc.add(new THREE.AmbientLight(0x7888a0, .3));
+  const rim = new THREE.PointLight(0xff4030, .5, 3, 2); sc.add(rim);
+  const rt = new THREE.WebGLRenderTarget(256, 256, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  return mirrorRig = { sc, head, skull, body, jaw, pupils, lamp, rim, rt, act: null, actT: 0, nextT: 1.2, t: 0, yaw: 0, pitch: 0, sz: new THREE.Vector2(), clr: new THREE.Color() };
+}
+const MIRROR_VS = "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
+const MIRROR_FS = `uniform sampler2D tMap; uniform vec2 res; uniform float live; uniform float dim; varying vec2 vUv;
+void main() {
+  vec3 c = texture2D(tMap, gl_FragCoord.xy / res).rgb * live;
+  float e = smoothstep(0.0, 0.07, vUv.x) * smoothstep(0.0, 0.07, vUv.y) * smoothstep(0.0, 0.07, 1.0 - vUv.x) * smoothstep(0.0, 0.07, 1.0 - vUv.y);
+  float d = fract(vUv.x * 0.8 + vUv.y * 0.55 + 0.15), sheen = smoothstep(0.3, 0.42, d) * (1.0 - smoothstep(0.42, 0.56, d));
+  float smudge = 0.5 + 0.5 * sin(vUv.x * 23.0 + sin(vUv.y * 17.0) * 2.0) * sin(vUv.y * 19.0);
+  vec3 col = vec3(0.03, 0.04, 0.042) * dim + c + vec3(0.07, 0.08, 0.08) * sheen * dim + vec3(0.012) * smudge * dim;
+  gl_FragColor = vec4(col * mix(0.5, 1.0, e), 1.0);
+}`;
+function mirrorModel(w, h) {
+  const g = new THREE.Group(), t = .035;
+  const glass = new THREE.ShaderMaterial({ uniforms: { tMap: { value: (mirrorRig || mirrorRigMake()).rt.texture }, res: { value: new THREE.Vector2(1, 1) }, live: { value: 0 }, dim: { value: 1 } }, vertexShader: MIRROR_VS, fragmentShader: MIRROR_FS });
+  level.perMat.push(glass);
+  const gl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glass); gl.position.z = .022; g.add(gl); level.perGeo.push(gl.geometry);
+  for (const [x, y, sx, sy] of [[0, h / 2 + t / 2, w + 2 * t, t], [0, -h / 2 - t / 2, w + 2 * t, t], [-w / 2 - t / 2, 0, t, h], [w / 2 + t / 2, 0, t, h]]) g.add(at(boxMesh(sx, sy, .03, 0xb8bec2), x, y, .016));
+  g.add(at(boxMesh(w * .7, .025, .08, 0xd8dcdc), 0, -h / 2 - t - .012, .04)); // a little shelf, with a toothbrush cup nobody owns
+  g.add(at(mesh(GEO.cyl, lambert(0x6fa8c8), .03, .09, .03), w * .22, -h / 2 - t + .045, .045));
+  return { g, glass, gl };
+}
+/* where: hand-picked walls in LEVELS[].mirrors, [x, y, dx, dy, width, height], free of everything else */
+function placeMirrors() {
+  if (!level || level.mirrors) return; level.mirrors = [];
+  for (const [x, y, dx, dy, w, h] of LEVELS[run.idx].mirrors || []) {
+    if (cell(x + dx, y + dy) !== "#" || solidMove(cell(x, y))) continue;
+    const m = mirrorModel(w, h); wallPlace(level, m.g, x, y, dx, dy, 0, EYE + .02);
+    const n = new THREE.Vector3(-dx, 0, -dy), c = new THREE.Vector3((x + .5) * S + dx * S / 2, EYE + .02, (y + .5) * S + dy * S / 2).addScaledVector(n, .022);
+    level.mirrors.push({ ...m, x: x + .5, y: y + .5, n, c, u: new THREE.Vector3(dy, 0, -dx), w, h, seen: 0, looked: 0 });
+  }
+}
+const _mc = new THREE.Vector3(), _md = new THREE.Vector3(), _mf = new THREE.Vector3();
+/* every frame before the main picture: the nearest mirror you can see gets your reflection */
+function mirrorTick(dt) {
+  const ms = level && level.mirrors; if (!ms || !ms.length || !run || run.mode !== "night") return;
+  const R = mirrorRig || mirrorRigMake(); camera.updateMatrixWorld(); camera.getWorldPosition(_mc);
+  let best = null, bd = 9;
+  for (const m of ms) {
+    m.glass.uniforms.live.value = 0; const dist = _mc.distanceTo(m.c); m.glass.uniforms.dim.value = 1 - Math.min(1, Math.max(0, (dist - 6) / 14)) * .8;
+    const front = _md.copy(_mc).sub(m.c).dot(m.n); if (front < .15 || dist > bd) continue;
+    if (!inView(m.c.x, m.c.y, m.c.z, m.x, m.y)) continue; best = m; bd = dist;
+  }
+  if (!best) { R.look = 0; return; }
+  // you, mirrored through the glass: eye, gaze, and what the glass would show of it
+  const m = best, k = _md.copy(_mc).sub(m.c).dot(m.n);
+  const eye = _mf.copy(_mc).addScaledVector(m.n, -2 * k);
+  camera.getWorldDirection(_md); _md.addScaledVector(m.n, -2 * _md.dot(m.n));
+  R.t += dt;
+  const tyaw = Math.atan2(_md.x, _md.z), tpitch = Math.asin(Math.max(-1, Math.min(1, _md.y)));
+  let dy = tyaw - R.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); R.yaw += dy * Math.min(1, dt * 7); R.pitch += (tpitch - R.pitch) * Math.min(1, dt * 7); // a hair behind you. Just a hair.
+  R.head.position.copy(eye); R.head.rotation.set(0, 0, 0); R.head.rotation.order = "YXZ"; R.head.rotation.y = R.yaw; R.head.rotation.x = -R.pitch * .8;
+  R.body.position.copy(eye); R.body.rotation.y = R.yaw;
+  R.lamp.position.copy(m.c).addScaledVector(m.n, -.15).add(_md.set(0, .25, 0)); R.lamp.intensity = lampVisible() ? 1.5 : inDarkness() ? .35 : .9;
+  R.rim.position.copy(eye).addScaledVector(m.n, -.5).add(_md.set(0, .3, 0));
+  // is your own face in the glass? (the foot of the perpendicular from your eye has to land on it)
+  _md.copy(_mc).addScaledVector(m.n, -k).sub(m.c); const along = _md.dot(m.u), up = _md.y, inGlass = Math.abs(along) < m.w / 2 + .05 && Math.abs(up) < m.h / 2 + .12;
+  m.looked = inGlass ? m.looked + dt : 0;
+  if (m.looked > .5 && !m.seen) { m.seen = 1; R.act = "laugh"; R.actT = 1.7; mirrorCackle(); if (!run.mirrorMsg) { run.mirrorMsg = 1; setMsg("Im Spiegel: du. Etwas weniger Haut als sonst. Er grinst. Du grinst nicht.", 4.5, true); } else if (Math.random() < .5) setMsg(pick(["Der Spiegel. Der Kittel steht dir. Der Rest eher nicht.", "Dein Spiegelbild zwinkert. Du nicht.", "„Nachtdienst steht dir“, sagt das Spiegelbild. Es hat keine Lippen."]), 3.5, true); }
+  if (!inGlass && m.looked === 0 && m.seen && Math.random() < dt * .05) m.seen = 0; // looked away long enough: next time it greets you again
+  mirrorAnimate(R, dt, inGlass);
+  // render the skull into the texture, from your eye, as sharp as the rest of the picture
+  renderer.getDrawingBufferSize(R.sz); const w = Math.max(64, R.sz.x), h = Math.max(64, R.sz.y);
+  if (R.rt.width !== w || R.rt.height !== h) R.rt.setSize(w, h);
+  m.glass.uniforms.res.value.copy(R.sz); m.glass.uniforms.live.value = 1;
+  const prev = renderer.getRenderTarget(), ca = renderer.getClearAlpha(); renderer.getClearColor(R.clr);
+  renderer.setRenderTarget(R.rt); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(R.sc, camera);
+  renderer.setRenderTarget(prev); renderer.setClearColor(R.clr, ca);
+}
+/* what it does: chatters, laughs, winks, tilts its head, rolls its eyes. Mostly when you are looking. */
+function mirrorAnimate(R, dt, looking) {
+  if (R.actT > 0) R.actT -= dt; else if (R.act) R.act = null;
+  if (looking && !R.act && (R.nextT -= dt) <= 0) { R.nextT = 2.5 + Math.random() * 3.5; R.act = pick(["laugh", "wink", "tilt", "roll", "laugh", "chatter"]); R.actT = R.act === "tilt" ? 1.4 : R.act === "roll" ? 1.6 : R.act === "wink" ? .5 : 1.5; if (R.act === "laugh") mirrorCackle(); if (R.act === "chatter") mirrorCackle(.5); }
+  const t = R.t, a = R.act, k = Math.min(1, R.actT * 3);
+  R.jaw.rotation.x = a === "laugh" ? .06 + Math.abs(Math.sin(t * 21)) * .34 * k : a === "chatter" ? .03 + Math.abs(Math.sin(t * 34)) * .1 : .03 + Math.sin(t * 1.7) * .02;
+  R.skull.position.y = a === "laugh" ? Math.abs(Math.sin(t * 21)) * .008 * k : 0;
+  R.skull.rotation.z = a === "tilt" ? Math.sin(Math.min(1, (1.4 - R.actT) * 3) * Math.PI / 2) * .38 * k : Math.sin(t * 1.3) * .05;
+  R.skull.rotation.x = a === "laugh" ? -.12 * k : 0;
+  R.pupils[0].scale.y = .0085; R.pupils[1].scale.y = a === "wink" ? .0085 * Math.abs(Math.cos(Math.min(1, (.5 - R.actT) * 2) * Math.PI)) + .0004 : .0085;
+  const rx = a === "roll" ? Math.cos(t * 9) * .009 : 0, ry = a === "roll" ? Math.sin(t * 9) * .008 : 0;
+  R.pupils[0].position.set(-.036 + rx, ry, .095); R.pupils[1].position.set(.036 + rx, ry, .095);
+}
+/* a dry, bony cackle: teeth on teeth */
+function mirrorCackle(len = 1) {
+  for (let i = 0; i < 9 * len; i++) { noise(i * .11, .05, 2600 + (i % 2) * 500, 5, .03); tone(240 - i * 9, i * .11, .05, "square", .008); }
+  tone(90, 0, .5 * len, "sine", .025, 70);
 }

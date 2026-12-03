@@ -452,9 +452,18 @@ function buildLevel(idx) {
       lv.props.push({ kind: "w", x: x + .5, y: y + .5 });
     } else if (ch === "o") {
       const pm = new THREE.MeshStandardMaterial({ color: theme === "cellar" ? 0x22302e : 0x9fb8c4, roughness: .04, metalness: .3, transparent: true, opacity: .75, specular: 0xffffff }); lv.perMat.push(pm);
+      if (L.night) { // at night a small one against the wall, so you can walk round it (or not, in the dark)
+        const side = [[0, -1], [0, 1], [-1, 0], [1, 0]].filter(([a, b]) => alongZ ? b === 0 : a === 0).find(([a, b]) => grid[y + b][x + a] === "#") || (alongZ ? [1, 0] : [0, 1]);
+        const ox = side[0] * .27, oy = side[1] * .27, px = wx + ox * S, pz = wz + oy * S;
+        pm.color.setHex(0x34464f); pm.opacity = .88; pm.metalness = .55; // dark and wet on the light floor: you can see it in the lamp
+        const p = new THREE.Mesh(GEO.puddle, pm); p.rotation.x = -Math.PI / 2; p.scale.set(alongZ ? .42 : .55, alongZ ? .55 : .42, 1); p.position.set(px, .015, pz); group.add(p);
+        const ws = wetSign(); ws.position.set(px + side[0] * .25 + (alongZ ? 0 : .75), 0, pz + side[1] * .25 + (alongZ ? .75 : 0)); group.add(ws); if (Q.detail) { const pd = puddle(.6); pd.position.x = px - (alongZ ? 0 : .5); pd.position.z = pz - (alongZ ? .5 : 0); group.add(pd); dyn(pd); }
+        lv.hazards.push({ kind: "o", x: x + .5 + ox, y: y + .5 + oy, cd: 0, small: true });
+      } else {
       const p = new THREE.Mesh(GEO.puddle, pm); p.rotation.x = -Math.PI / 2; p.scale.set(1.2, .9, 1); p.position.set(wx, .015, wz); group.add(p);
       if (theme !== "cellar") { const ws = wetSign(); ws.position.set(wx + 1, 0, wz - .8); group.add(ws); if (Q.detail) { const pd = puddle(1.5); pd.position.x = wx + .5; pd.position.z = wz - .5; group.add(pd); dyn(pd); } }
       lv.hazards.push({ kind: "o", x: x + .5, y: y + .5, cd: 0 });
+      }
     } else if (ch === "u") {
       group.add(at(mesh(GEO.bucket, lambert(0x2b7bb9), 1), wx + .6, .16, wz - .4));
       const d = mesh(GEO.drop, basic(0x9fd8ff), 1); d.position.set(wx + .6, WALL_H, wz - .4); group.add(d); lv.drips.push({ mesh: d, y: WALL_H });

@@ -110,7 +110,7 @@ setTimeout(() => {
 }, 1600);
 
 // ---------- after an update: a small card "Neu in dieser Version" for players who have been here before ----------
-const NEWS = ["📉 Rea im Nachtdienst: erst der Alarm (ta-ta-ta – ta-ta), dann die durchgehende, leicht schwankende Nulllinie, dann wieder der Alarm. Je näher, desto lauter.", "☠️ Wenn sie dich finden, stehen die Totenköpfe kurz groß oben links: 1 von 3, 2 von 3 …", "🗓️ Nach einer verlorenen Nacht rächt sich der Dienstplan: mindestens alle vier Tage ein Dienst.", "👻 Die Geisterstimme kommt nachts öfter."];
+const NEWS = ["🪞 Nachts hängen jetzt zwei Spiegel auf Station und zwei in der Notaufnahme. Schau rein. Du bist ein Totenkopf. Er grinst, klappert und zwinkert.", "💧 Die Pfütze auf Station ist kleiner und liegt an der Wand. Wer trotzdem drüberläuft, rutscht aus, liegt auf dem Rücken, starrt an die Decke und steht langsam wieder auf.", "👻 Ab 04:00 geht Dr. Ewig auf Station durch die Wände. Langsam.", "🧟 Mehr Schlafwandler auf Station, und jede Nacht mindestens zwei Reanimationen.", "📉 Rea-Alarm: erst ta-ta-ta, dann die durchgehende, leicht schwankende Nulllinie. Je näher, desto lauter.", "☠️ Wenn sie dich finden, stehen die Totenköpfe kurz oben links. Nach einer verlorenen Nacht rächt sich der Dienstplan.", "⏸️ Das Pausenmenü flackert jetzt öfter. Und die Geisterstimme kommt öfter."];
 function showNews() {
   const seen = store.get("hospital-escape-news"); store.set("hospital-escape-news", GAME_VERSION);
   if (!seen || seen === GAME_VERSION || !store.get("hospital-escape-welcome") || mode !== "title") return;

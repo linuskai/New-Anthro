@@ -278,7 +278,7 @@ function pauseGlitch(done) {
     setTimeout(() => { document.getElementById("ovPause").classList.remove("glitch"); r.textContent = r0; q.textContent = q0; done && done(); }, 1100 + Math.random() * 500);
   }, 700 + Math.random() * 1200);
 }
-function pause() { if (mode !== "play") return; const glitch = Math.random() < (run && run.mode === "night" ? .1 : .035); { const t = $("btnQuitT"); if (t) t.textContent = run && run.mode === "night" ? "Nachtdienst beenden, zum Hauptmenü" : "Speichern und zum Hauptmenü"; } saveCheckpoint(); mode = "pause"; clearInputs();
+function pause() { if (mode !== "play") return; const glitch = Math.random() < .4; { const t = $("btnQuitT"); if (t) t.textContent = run && run.mode === "night" ? "Nachtdienst beenden, zum Hauptmenü" : "Speichern und zum Hauptmenü"; } saveCheckpoint(); mode = "pause"; clearInputs();
   if (glitch) { held = true; pauseGlitch(() => { if (held && mode === "pause") audioHold(true); }); } else audioHold(true); /* the glitch still gets its sound, then everything stops */ openSettingsUi(false); show("ovPause"); try { if (document.exitPointerLock) document.exitPointerLock(); } catch (_) {} setTimeout(() => $("btnResume").focus({ preventScroll: true }), 30); }
 function resume() { if (mode === "settings") { document.body.classList.remove("set-title"); mode = "title"; show("ovTitle"); refreshTitle(); return; } if (mode !== "pause") return; show(null); mode = "play"; audioHold(false); }
 /* paused means paused: the audio clock stops too, so rain, voices and every sound already on its way wait exactly where they are.
@@ -559,8 +559,10 @@ function render(time, dt) {
   camera.position.set(player.x * S + shake, EYE + bob - crouch - (player.hidden ? .7 : 0), player.y * S);
   camera.rotation.y = player.yaw; camera.rotation.x = player.pitch; camera.rotation.z = 0;
   if (player.fallT > 0 && mode === "play") { // slipped: down on your back, looking at the ceiling, then up again
-    const t = 1 - player.fallT / 2.1, down = t < .2 ? t / .2 : t > .75 ? (1 - t) / .25 : 1;
-    camera.position.y -= down * 1.15; camera.rotation.x += down * 1.1; camera.rotation.z = down * .45 + Math.sin(t * 20) * .02 * down;
+    const D = player.fallDur || 2.1, slow = D > 3, t = 1 - player.fallT / D, a = slow ? .09 : .2, b = slow ? .5 : .75;
+    let down = t < a ? t / a : t > b ? (1 - t) / (1 - b) : 1; if (slow && t > b) down = down * down * (3 - 2 * down); // at night: getting up takes a while
+    camera.position.y -= down * 1.15; camera.rotation.z = down * .45 + Math.sin(t * 20) * .02 * down;
+    if (slow) camera.rotation.x = player.pitch * (1 - down) + 1.4 * down + Math.sin(t * 7) * .03 * down; else camera.rotation.x += down * 1.1; // on your back, eyes on the ceiling
   }
   if (mode === "story" && story && story.cam) { camera.position.copy(story.cam.p); camera.lookAt(story.cam.l); if (Math.abs(camera.fov - story.cam.fov) > .01) { camera.fov = story.cam.fov; camera.updateProjectionMatrix(); } }
   else if (camera.fov !== 72) { camera.fov = 72; camera.updateProjectionMatrix(); }
@@ -656,6 +658,7 @@ function render(time, dt) {
   if (level.exitGlow) level.exitGlow.intensity = exitOpen() ? .38 + Math.sin(time * 2) * .1 : .05;
   if (level.navi) { const lit = !currentEnv().dark; level.chevMat.opacity = (lit ? .82 : .45) + (lit ? .16 : .14) * Math.sin(time * 3); level.navi.visible = mode === "play"; if (level.chev) level.chev.visible = mode === "play"; if (level.chevOut) level.chevOut.visible = mode === "play"; }
   if (level.callMat) level.callMat.color.setHex(Math.sin(time * 2.2) > 0 ? 0xffb84a : 0x6a4a20);
+  if (level.mirrors) mirrorTick(dt); // your reflection first, then the picture with the mirror in it
   renderer.render(scene, camera);
   if (mode === "play" || mode === "pause" || mode === "dialog") { drawMini(time); drawCompass(); }
   drawWaypoint();

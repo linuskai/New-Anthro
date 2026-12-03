@@ -335,6 +335,31 @@ function chase(e, t, dx, dy, d, dt, sp) {
   e.tyaw += dt * 2.2 * Math.sin(e.searching * 1.7);
   if (e.searching > 2.8) { e.aw = .2; e.state = "idle"; e.searching = 0; e.lastSeen = null; e.lostT = 0; emote(e, pick(["🤷", "❔", "🙄"])); setExpression(e.person, "worried"); }
 }
+/* from 04:00 on the ward Dr. Ewig takes the short way: straight through the walls. Slowly. He has time, he has had time since 2009.
+   He senses you through the wall when you are close. Not into a closed duty room, and not when you hide. */
+const ewigPhases = () => run && run.mode === "night" && !nightER() && run.hour >= 6;
+function ghostPhase(e, d, dx, dy, dt) {
+  if (!ewigPhases()) return false;
+  const free = (x, y) => { const tx = Math.floor(x), ty = Math.floor(y); if (tx < 1 || ty < 1 || tx > GW - 2 || ty > GH - 2) return false; if (level.zone[ty * GW + tx] === 3 && !safeRoomOpen(tx, ty)) return false; const dd = doorAt(tx, ty); return !(dd && dd.safe && !dd.open); };
+  const inWall = () => !enemyPass(Math.floor(e.x), Math.floor(e.y));
+  const senses = d < 6.5 && !playerSafe() && !player.hidden && !(player.inv > 0);
+  if (senses) e.aw = Math.min(1.2, e.aw + dt * .95); // through the wall: he does not need to see you
+  if (senses && e.state === "spot") {
+    const sp = .45 * (settings.diff === "easy" ? .85 : 1) * (run.minutes > NIGHT_DAWN ? 1.2 : 1), st = Math.min(sp * dt, d), nx = e.x + dx / d * st, ny = e.y + dy / d * st;
+    if (free(nx, ny)) { e.x = nx; e.y = ny; e.tx = Math.floor(e.x); e.ty = Math.floor(e.y); }
+    e.tyaw = Math.atan2(dx, dy); e.moving = true; e.speed = sp;
+    const w = inWall();
+    if (w && !e.inWall) { noise(0, 1.4, 220, 1.2, .035); tone(70, 0, 1.4, "sine", .04, 48); if (!run.ewigWallMsg) { run.ewigWallMsg = 1; setMsg("Dr. Ewig kommt durch die Wand. Langsam. Er hat Zeit. Er hat seit 2009 Zeit.", 5, true); } }
+    e.inWall = w; if (Math.random() < dt * .4) sfx.whisper();
+    return true;
+  }
+  if (!inWall()) { e.inWall = false; return false; }
+  // stuck in the plaster when you got away: drift out to the nearest place he can stand
+  let best = null, bd = 99; for (let y = e.ty - 2; y <= e.ty + 2; y++) for (let x = e.tx - 2; x <= e.tx + 2; x++) { if (!cell(x, y) || !enemyPass(x, y) || !free(x + .5, y + .5)) continue; const q = Math.hypot(x + .5 - e.x, y + .5 - e.y); if (q < bd) { bd = q; best = [x + .5, y + .5]; } }
+  if (!best) return false;
+  const st = Math.min(.45 * dt, bd); e.x += (best[0] - e.x) / bd * st; e.y += (best[1] - e.y) / bd * st; e.tx = Math.floor(e.x); e.ty = Math.floor(e.y); e.tyaw = Math.atan2(best[0] - e.x, best[1] - e.y); e.moving = true; e.speed = .45;
+  return true;
+}
 function walkTo(e, gx, gy, sp, dt, pass) {
   const step = sp * dt;
   const tx = e.tx + .5, ty = e.ty + .5, mx = tx - e.x, my = ty - e.y, md = Math.hypot(mx, my);
@@ -439,6 +464,7 @@ function updateEnemy(e, dt) {
   if (shield && d < 2.4 && (e.state === "spot" || e.state === "sus" || d < 1.2)) { e.aw = 0; e.state = "idle"; e.stun = 1.2; if (!(e.shieldCd > level.t)) { e.shieldCd = level.t + 4; emote(e, shield); } if (player.noroT > 0) e.investigate = { x: e.hx + .5, y: e.hy + .5, t: 5 }; return; }
   if (d < (run.mode === "night" ? .43 : .72) && player.inv <= 0 && !player.hidden && !playerSafe() && player.busy <= 0 && (e.state === "spot" || e.state === "sus")) { if (run.mode === "night") nightCaught(e); else hostileDialog(e); return; }
   if (t.ghost) {
+    if (e.type === "g" && ghostPhase(e, d, dx, dy, dt)) return;
     if (e.state === "spot") { chase(e, t, dx, dy, d, dt, t.approach * (blackout > 0 ? 1.5 : 1)); if (Math.random() < dt * .4) sfx.whisper(); }
     else patrol(e, t, dt);
     return;
@@ -505,9 +531,15 @@ function updateHazards(dt) {
     if (h.kind === "z") {
       h.active = ((level.t + h.phase) % 3) < 1.25;
       if (h.active && d < .5 && h.cd <= 0 && player.inv <= 0) { h.cd = 1.5; player.stun = .7; flash("zap"); sfx.zap(); showToast("⚡", "#9fd8ff", "Stromschlag", "Kaputtes Kabel. Deine Haare stehen. Dein EKG auch.", pen({ energy: 20 })); makeNoise(5, .4); updateHud(); }
-    } else if (h.kind === "o" && d < .55 && h.cd <= 0 && player.slip <= 0) {
-      const [f] = moveInput();
-      if (Math.abs(f) > .6 && player.moveMag !== .5) { const fx = -Math.sin(player.yaw), fy = -Math.cos(player.yaw), sg = Math.sign(f); h.cd = 2.5; player.slip = .7; player.slipDir = [fx * sg, fy * sg]; sfx.slip(); if (h.oil) { player.slip = 1.1; showToast("🛢️", "#c0322a", "Ausgerutscht · Öl", pick(["Öl. Auf Station. Der Hausmeister ölt nachts die quietschende Tür von Zi. 13. Die quietscht jetzt nicht mehr. Du schon.", "Du schlitterst drei Meter auf dem Rücken. Irgendwo applaudiert jemand. Langsam.", "Öl? Hoffentlich Öl. Du riechst lieber nicht dran.", "Ein eleganter Pirouetten-Sturz. Die Kamera im Flur hat alles aufgenommen. Für die Weihnachtsfeier."]), pen({ energy: 10 })); makeNoise(7, .5); updateHud(); checkDeath(); } else { setMsg("Rutschgefahr! Schleichen wäre klüger gewesen.", 2.5, true); run.energy = Math.max(0, run.energy - 5); makeNoise(4, .3); } }
+    } else if (h.kind === "o" && d < (h.small ? .26 : .55) && h.cd <= 0 && player.slip <= 0 && !(player.fallT > 0)) {
+      const [f, s] = moveInput();
+      if (h.small && Math.hypot(f, s) > .45 && player.moveMag !== .5) { // at night: you slip, fall on your back, stare at the ceiling and get up again. Slowly.
+        const fx = -Math.sin(player.yaw), fy = -Math.cos(player.yaw), rx = Math.cos(player.yaw), ry = -Math.sin(player.yaw), m = Math.hypot(f, s);
+        h.cd = 6; player.slip = .35; player.slipDir = [(fx * f + rx * s) / m, (fy * f + ry * s) / m]; sfx.slip(); nightFall(h.oil);
+        if (h.oil) showToast("🛢️", "#c0322a", "Ausgerutscht · Öl", pick(["Öl. Auf Station. Der Hausmeister ölt nachts die quietschende Tür von Zi. 13. Die quietscht jetzt nicht mehr. Du schon.", "Du liegst auf dem Rücken. Irgendwo applaudiert jemand. Langsam.", "Öl? Hoffentlich Öl. Du riechst lieber nicht dran.", "Ein eleganter Pirouetten-Sturz. Die Kamera im Flur hat alles aufgenommen. Für die Weihnachtsfeier."]), pen({ energy: 10 }));
+        else run.energy = Math.max(0, run.energy - 5);
+        makeNoise(h.oil ? 7 : 5, .5); updateHud(); checkDeath();
+      } else if (!h.small && Math.abs(f) > .6 && player.moveMag !== .5) { const fx = -Math.sin(player.yaw), fy = -Math.cos(player.yaw), sg = Math.sign(f); h.cd = 2.5; player.slip = .7; player.slipDir = [fx * sg, fy * sg]; sfx.slip(); if (h.oil) { player.slip = 1.1; showToast("🛢️", "#c0322a", "Ausgerutscht · Öl", pick(["Öl. Auf Station. Der Hausmeister ölt nachts die quietschende Tür von Zi. 13. Die quietscht jetzt nicht mehr. Du schon.", "Du schlitterst drei Meter auf dem Rücken. Irgendwo applaudiert jemand. Langsam.", "Öl? Hoffentlich Öl. Du riechst lieber nicht dran.", "Ein eleganter Pirouetten-Sturz. Die Kamera im Flur hat alles aufgenommen. Für die Weihnachtsfeier."]), pen({ energy: 10 })); makeNoise(7, .5); updateHud(); checkDeath(); } else { setMsg("Rutschgefahr! Schleichen wäre klüger gewesen.", 2.5, true); run.energy = Math.max(0, run.energy - 5); makeNoise(4, .3); } }
     }
   }
   for (const h of level.hazards) {
@@ -915,6 +947,7 @@ function nightHour(h) {
   const [time, title, text] = nightHours()[h];
   missionCard(time, title, text); if (h >= 2) sfx.stinger();
   if (h === 1 || h === 4 || h === 6) { if (!wakeWatcher()) spawnFar("Q"); if (!wakeWatcher()) spawnFar("Q"); }
+  if (!nightER() && (h === 0 || h === 3 || (h === 5 && settings.diff !== "easy"))) spawnFar("Q"); // the ward got busier: two or three more sleepwalkers
   if (h === 2) spawnFar("g");
   if (h === 3) { const e = spawnFar("J"); if (e) { e.tri.material = TRI_MAT.spot; level.hilde = e; } }
   if (h === 4) { run.nightBlackouts = true; run.nextBlackout = 8; }
@@ -948,13 +981,15 @@ function reaScene(g) {
   const n = makePerson({ skin: rnd(SKIN), hair: rnd(HAIR), hairStyle: "bun", scrubs: true, shirt: 0x4fb3a9, pants: 0x4fb3a9, noShadow: true, lowDetail: true, mood: "worried" }); n.group.position.set(.55, 0, .25); n.group.rotation.y = -Math.PI / 2; g.add(n.group);
   g.add(at(sprite(labelTex("„ENDLICH! ICH DRÜCKE SEIT ZEHN MINUTEN!“", "#ffffff", "#c0322a"), 2, .22), .55, 2.25, .25));
 }
+const reaPlan = () => { if (run.reaSureH == null) run.reaSureH = 2 + Math.floor(Math.random() * 3); if (run.reaSureH2 == null) run.reaSureH2 = 5 + Math.floor(Math.random() * 3); };
+const reaDue = () => { const n = run.reaCount || 0; return (n < 1 && run.hour >= run.reaSureH) || (n < 2 && run.hour >= run.reaSureH2); };
 function newTask() {
   const doors = level.doors.filter(d => !d.safe && d.num); if (!doors.length) return;
   const d = pick(doors), inner = DIRS.map(([dx, dy]) => [d.x + dx, d.y + dy]).find(([x, y]) => level.zone[y * GW + x] === 2 && !solidMove(cell(x, y)));
   if (!inner) { run.taskT = 3; return; }
-  const reaOk = run.hour >= 1 && !run.rea && !(run.reaCool > 0) && (run.reaCount || 0) < (nightER() ? 3 : 2);
-  if (run.reaSureH == null) run.reaSureH = 2 + Math.floor(Math.random() * 3); // every night has at least one: somewhere between 00:00 and 02:59
-  const mustRea = !(run.reaCount > 0) && run.hour >= run.reaSureH;
+  const reaOk = run.hour >= 1 && !run.rea && !(run.reaCool > 0) && (run.reaCount || 0) < (nightER() ? 4 : 3);
+  reaPlan(); // every night has at least two: one between 00:00 and 02:59, one between 03:00 and 05:59
+  const mustRea = reaDue();
   if (reaOk && (mustRea || Math.random() < (nightER() ? .25 : .15))) { run.reaCount = (run.reaCount || 0) + 1; startRea(inner[0], inner[1], (nightER() ? 95 : 75) * (settings.diff === "easy" ? 1.25 : 1), false); run.taskT = 30; return; }
   // the pager asks first: you may accept the job or palm it off (with consequences)
   const named = LEVELS[run.idx].plates && d.plate, t = { x: inner[0], y: inner[1], room: named ? d.plate : d.num, text: pick(named && NIGHT_TASKS_ROOM[d.plate] || (nightER() ? NIGHT_TASKS_ER : NIGHT_TASKS)) };
@@ -1114,7 +1149,7 @@ function updateNight(dt) {
   if (h !== run.hour && h < NIGHT_HOURS.length) { run.hour = h; nightHour(h); }
   if (run.reaCool > 0) run.reaCool -= dt;
   if (run.task) { if (run.minutes > run.task.deadline) failTask(); }
-  else if (!(run.rea && !run.rea.done)) { if (!(run.reaCount > 0) && run.reaSureH != null && run.hour >= run.reaSureH && !(run.reaCool > 0)) run.taskT = Math.min(run.taskT, 6); /* the night's resuscitation is due: soon */ run.taskT -= dt * 1.25; if (run.taskT <= 0) newTask(); } // nothing new while you resuscitate
+  else if (!(run.rea && !run.rea.done)) { if (run.reaSureH != null && reaDue() && !(run.reaCool > 0)) run.taskT = Math.min(run.taskT, 6); /* the night's resuscitation is due: soon */ run.taskT -= dt * 1.25; if (run.taskT <= 0) newTask(); } // nothing new while you resuscitate
   run.horrorT -= dt; if (run.horrorT <= 0) { run.horrorT = 34 + Math.random() * 30; nightHorror(); }
   // your own heartbeat: faster the closer something is that has noticed you; sleepwalkers groan nearby
   // (the heartbeat lives in music.js now, for all modes)
