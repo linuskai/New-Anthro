@@ -44,10 +44,18 @@ TALKS.R.push(
 
 // ---------- slipping: you slide, you fall, the cucumber flies, stars, you get up again ----------
 function slipFall(h) {
-  player.fallT = 2.1; h.flyT = 0;
+  player.fallT = player.fallDur = 2.1; h.flyT = 0;
   const el = $("slipFx"); el.className = ""; void el.offsetWidth; el.dataset.t = h.obj === "tube" ? "KORTISON-CRASH!" : "GURKEN-ALARM!"; el.className = "on";
   setTimeout(() => { sfx.knock(); tone(140, 0, .3, "sine", .12, 60); }, 600);
   setTimeout(() => { if (run && mode === "play") setMsg(pick(["Du rappelst dich auf. Würde: 0 %. Hautbild: tadellos.", "Aufgestanden. Der Kittel ist jetzt feuchtigkeitsspendend.", "Wieder auf den Beinen. Irgendwer hat applaudiert."]), 3); }, 2100);
+}
+
+/* at night, on the puddle: feet gone, flat on your back, the ceiling. A moment. Then up again, slowly, everything hurts. */
+function nightFall(oil) {
+  player.fallT = player.fallDur = 3.8;
+  setTimeout(() => { if (!run || mode !== "play") return; sfx.knock(); tone(140, 0, .3, "sine", .12, 60); noise(0, .25, 500, 1, .05); }, 330);
+  setTimeout(() => { if (!run || mode !== "play") return; tone(190, 0, .45, "sawtooth", .022, 120); setMsg(pick(["Du liegst auf dem Rücken. Über dir summt die Neonröhre. Irgendwo schlurft jemand. Näher.", "Die Decke. Ein Wasserfleck in Form eines Gesichts. Er lächelt.", "Flach auf dem Rücken. Der Boden ist kalt. Und " + (oil ? "klebrig." : "nass."), "Au. Du zählst die Deckenplatten. 14. Gestern waren es 13."]), 2.6, true); }, 900);
+  setTimeout(() => { if (run && run.mode === "night" && mode === "play") setMsg(pick(["Du rappelst dich auf. Langsam. Der Kittel klebt.", "Wieder auf den Beinen. Der Rücken meldet sich zum Dienst. Er hat auch keine Wahl.", "Aufgestanden. Hoffentlich hat dich niemand gehört. Es hat dich jemand gehört."]), 3); }, 3800);
 }
 
 // ---------- orthopaedists pumping iron in the corners ----------

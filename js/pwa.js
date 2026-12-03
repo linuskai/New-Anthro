@@ -110,7 +110,7 @@ setTimeout(() => {
 }, 1600);
 
 // ---------- after an update: a small card "Neu in dieser Version" for players who have been here before ----------
-const NEWS = ["📉 Die Nulllinie klingt jetzt wie auf der Intensivstation: der rote Asystolie-Alarm, ta-ta-ta – ta-ta. Aus der Ferne leise und dumpf, je näher du kommst, desto lauter und klarer. Probehören: Einstellungen → Töne.", "🩻 Durch die zweite Tür vom Notfall-CT kommt man jetzt auch durch.", "🪑 Die Bänke in der Wartehalle nehmen nur noch so viel Platz ein, wie sie wirklich groß sind. Patienten laufen weiter außen herum."];
+const NEWS = ["🪞 Nachts hängen jetzt zwei Spiegel auf Station und zwei in der Notaufnahme. Schau rein. Du bist ein Totenkopf. Er grinst, klappert und zwinkert.", "💧 Die Pfütze auf Station ist kleiner und liegt an der Wand. Wer trotzdem drüberläuft, rutscht aus, liegt auf dem Rücken, starrt an die Decke und steht langsam wieder auf.", "👻 Ab 04:00 geht Dr. Ewig auf Station durch die Wände. Langsam.", "🧟 Mehr Schlafwandler auf Station, und jede Nacht mindestens zwei Reanimationen.", "📉 Rea-Alarm: erst ta-ta-ta, dann die durchgehende, leicht schwankende Nulllinie. Je näher, desto lauter.", "☠️ Wenn sie dich finden, stehen die Totenköpfe kurz oben links. Nach einer verlorenen Nacht rächt sich der Dienstplan.", "⏸️ Das Pausenmenü flackert jetzt öfter. Und die Geisterstimme kommt öfter."];
 function showNews() {
   const seen = store.get("hospital-escape-news"); store.set("hospital-escape-news", GAME_VERSION);
   if (!seen || seen === GAME_VERSION || !store.get("hospital-escape-welcome") || mode !== "title") return;
