@@ -284,7 +284,7 @@ function openSettingsUi(fromTitle) {
 const SND_LIB = [["Unterwegs", [["step", "👣", "Schritt", "Beim Laufen"], ["door", "🚪", "Tür", "Auf und zu"], ["creak", "🚪", "Knarrende Tür", "Nachts, ohne dass jemand drückt"], ["slam", "💥", "Tür knallt", "Irgendwo. Weit weg. Oder nicht."], ["lift", "🛗", "Aufzug", "Ding-dong, Etage erreicht"], ["pick", "🎒", "Aufheben", "Item eingepackt"], ["paper", "📄", "Papier", "Kurve, Befund, Zettel"], ["spray", "🧴", "Spray", "Desinfektion"], ["slip", "🍌", "Ausrutschen", "Gurke, Kortison, Wischwasser"], ["floor", "🧽", "Nasser Boden", "Frisch gewischt"]]],
   ["Gefahr", [["sus", "❓", "Verdacht", "Jemand schaut misstrauisch"], ["spot", "😮‍💨", "Entdeckt", "Ein scharfer Atemzug und ein tiefes Anschwellen"], ["stinger", "🎻", "Schreck", "Wenn jemand plötzlich nah ist"], ["hit", "🥊", "Treffer", "Ein dumpfer Schlag, drei Varianten"], ["knock", "✊", "Daneben", "Fehlversuch, Klopfen"], ["alarm", "🚨", "Alarm", "Reanimation, Feuer"], ["cpr", "❤️", "Herzdruck", "Bei der Reanimation"]]],
   ["Pager & Telefon", [["ring", "📞", "Anruf", "Das Krankenhaus will dich behalten"], ["beep", "📟", "Pager", "Neuer Auftrag"], ["tick", "⏱️", "Ticken", "Zeit läuft"], ["ding", "✅", "Erledigt", "Geschafft"], ["pa", "📢", "Durchsage", "Gong vor jeder Lautsprecherdurchsage"]]],
-  ["Technik", [["zap", "⚡", "Funken", "Strom, Defi, Sicherung"], ["powerDown", "🌑", "Stromausfall", "Kurzschluss, Funken, der Trafo stirbt"], ["thunder", "🌩️", "Donner", "Gewitter draußen"], ["car", "🚗", "Auto", "Feierabend! Der Motor springt an"], ["honk", "📯", "Hupe", "Autos bremsen hier nicht"], ["spa", "🧖", "Wellness", "Die Liege"]]],
+  ["Technik", [["zap", "⚡", "Funken", "Strom, Defi, Sicherung"], ["powerDown", "🌑", "Stromausfall", "Kurzschluss, Funken, der Trafo stirbt"], ["thunder", "🌩️", "Donner", "Gewitter draußen"], ["asystole", "📉", "Nulllinie", "Asystolie-Alarm bei der Reanimation im Nachtdienst"], ["car", "🚗", "Auto", "Feierabend! Der Motor springt an"], ["honk", "📯", "Hupe", "Autos bremsen hier nicht"], ["spa", "🧖", "Wellness", "Die Liege"]]],
   ["Nachts", [["whisper", "🤫", "Flüstern", "Hat da jemand deinen Namen gesagt?"], ["undead", "💀", "Untoter", "Ein Stöhnen aus dem Dunkel, manchmal klappern Knochen"], ["thump", "🧱", "Klopfen", "Drei Schläge hinter der Wand"], ["moan", "👻", "Stimme", "Eine Stimme ohne Körper"], ["chime", "🎶", "Spieluhr", "Nachts zu jeder vollen Stunde. Verstimmt."], ["breath", "🫁", "Atmen", "Rasselnd. Ganz nah. Ganz leise."]]]];
 function fillSndLib() {
   const g = $("sndGrid"); if (!g || g.childElementCount) return;
@@ -383,7 +383,7 @@ const tileColor = (x, y, fog) => {
   if (ch === "d" || ch === ",") return "#b8895a";
   if (ch === "l") return "#7a2f28";
   if (ch === "^") return "#9aa3a8";
-  if ("BTMLYGXvmWa=jtUK".includes(ch)) return "#6b7f78";
+  if ("BTMLYGXvmWa=jtUKk".includes(ch)) return "#6b7f78";
   if (ch === "w") return "#3f6fb3"; if (ch === "z") return "#c9b24a"; if (ch === "o") return "#7fa3b5";
   if (z === 3 || ch === "_") return "#c9a77a";
   if (z === 2) return "#a9b8b0";
@@ -675,6 +675,7 @@ function frame(now) {
     applyEnv();
   }
   if (mode === "cpr" && cpr) { const ph = ((now - cpr.t0) % cpr.period) / cpr.period; $("cprHeart").style.transform = `scale(${1 + .18 * Math.max(0, 1 - ph * 4)})`; }
+  if (mode === "cpr" && flatTone) flatlineTick(dt); // the alarm goes on while you press
   if (flatTone && !(run && run.rea && !run.rea.done && run.mode === "night")) flatlineStop(); // the flatline never outlives its emergency (quit, game over, ROSC)
   render((now - pausedMs) / 1000, held ? 0 : dt);
   requestAnimationFrame(frame);

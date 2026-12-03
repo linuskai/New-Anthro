@@ -494,6 +494,7 @@ function fillWhisper(d, sr) {
 const sfx = {
   hit: () => { const v = Math.floor(Math.random() * 3); noise(0, .18, 160 + v * 40, .9, .22, "lowpass"); tone(95 - v * 10, 0, .22, "sine", .14, 45); if (v === 2) noise(.02, .06, 1800, 2, .05); }, // a dull thud, three kinds
   pick: () => { tone(880, 0, .08, "triangle", .08); tone(1320, .08, .1, "triangle", .08); },
+  asystole: () => { if (!actx || !master) return; try { const g = actx.createGain(); g.gain.value = .09; g.connect(master); const v = asyVoice(g), t = actx.currentTime; asyBurst(v.env, t + .05); v.o.stop(t + 3.5); } catch (e) {} }, // the ICU asystole alarm, once
   paper: () => noise(0, .2, 3000, .8, .08), ring: () => { for (let i = 0; i < 6; i++) tone(i % 2 ? 1400 : 1750, i * .07, .06, "square", .035); },
   floor: () => { tone(660, 0, .1, "triangle", .08); tone(880, .1, .1, "triangle", .08); tone(1100, .2, .2, "triangle", .08); },
   step: () => noise(0, .05, 350, 1.2, .04), zap: () => { noise(0, .25, 4000, .5, .2, "highpass"); tone(60, 0, .25, "square", .08); },

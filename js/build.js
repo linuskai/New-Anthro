@@ -78,6 +78,8 @@ function wallPlace(lv, obj, x, y, dx, dy, along = 0, yPos = 0, col) {
   return obj;
 }
 const addCollider = (lv, x0, z0, x1, z1) => lv.colliders.push({ x0: x0 / S, y0: z0 / S, x1: x1 / S, y1: z1 / S });
+/* a row of seats in a waiting area: blocks only as much floor as it really covers (the tile stays walkable as "k"), patients still walk round it */
+function benchBlock(lv, row, x, y) { grid[y][x] = "k"; const bb = new THREE.Box3().setFromObject(row); addCollider(lv, bb.min.x + .03, bb.min.z + .03, bb.max.x - .03, bb.max.z - .03); }
 const freePlace = (lv, obj, X, Z, rot = 0, col) => { obj.position.set(X, obj.position.y, Z); obj.rotation.y = rot; lv.group.add(obj); if (col) addCollider(lv, X - col / 2, Z - col / 2, X + col / 2, Z + col / 2); return obj; };
 const dyn = o => { o.userData.dyn = true; return o; };
 const wallFaces = tiles => { const f = []; for (const [x, y] of tiles) for (const [dx, dy] of DIRS) if (cell(x + dx, y + dy) === "#") f.push([x, y, dx, dy]); return f; };
