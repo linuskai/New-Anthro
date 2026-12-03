@@ -328,7 +328,7 @@ function buildLevel(idx) {
     group.add(at(sprite(labelTex("SCHOCKRAUM", "#c0322a", "#fff"), 1.7, .3), 20.5 * S, 2.75, 8.6 * S));
     if (run.mode === "mission") buildQueue(lv, group);
   }
-  if (theme === "er") for (const [x, y] of [[15, 3], [19, 3], [23, 3], [15, 5], [19, 5]]) if (grid[y] && grid[y][x] === ".") { const row = chairRow(4, 0xc0322a); row.rotation.y = Math.PI; row.position.set((x + .5) * S, 0, (y + .5) * S); group.add(row); grid[y][x] = "K"; } // seat rows block their tile, so paths go around
+  if (theme === "er") for (const [x, y] of [[15, 3], [19, 3], [23, 3], [15, 5], [19, 5]]) if (grid[y] && grid[y][x] === ".") { const row = chairRow(4, 0xc0322a); row.rotation.y = Math.PI; row.position.set((x + .5) * S, 0, (y + .5) * S); group.add(row); benchBlock(lv, row, x, y); } // you can squeeze past a seat row, patients go around
   if (L.key === "nightER") decorNightER(lv, group, r);
   // rooms and safe rooms
   decorateShabby(lv, theme, r);
@@ -626,6 +626,9 @@ function buildLevel(idx) {
     const box = new THREE.Box3(lo, hi), bb = new THREE.Box3(), size = new THREE.Vector3(); group.updateMatrixWorld(true);
     const gone = group.children.filter(o => !o.isInstancedMesh && !bb.setFromObject(o).isEmpty() && bb.getSize(size).length() < 8 && bb.intersectsBox(box));
     gone.forEach(o => group.remove(o)); lv.lateCleared = gone.length;
+    // and its invisible footprint too, or the doorway stays blocked although nothing is to be seen there
+    const [cx0, cy0, cx1, cy1] = ax ? [x - .6, y + .12, x + 1.6, y + .88] : [x + .12, y - .6, x + .88, y + 1.6];
+    lv.colliders = lv.colliders.filter(k => !(k.x1 > cx0 && k.x0 < cx1 && k.y1 > cy0 && k.y0 < cy1));
     const inner = DIRS.map(([dx, dy]) => regionOf(x + dx, y + dy)).find(Boolean);
     lv.nextSafeName = null; buildDoor(lv, x, y, theme, inner && inner.doorNum || "0.99", inner && inner.doorPlate || "");
     grid[y][x] = "d";

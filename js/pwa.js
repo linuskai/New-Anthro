@@ -110,7 +110,7 @@ setTimeout(() => {
 }, 1600);
 
 // ---------- after an update: a small card "Neu in dieser Version" for players who have been here before ----------
-const NEWS = ["🚨 Nachtdienst: Jede Nacht gibt es mindestens eine Reanimation. Bis sie geschafft ist, hörst du die Nulllinie, je näher du kommst, desto lauter.", "🚪 Das Dienstzimmer schützt nur bei geschlossener Tür. Bleibt sie offen, kommen Patienten und Schwester Hildegard einfach herein.", "🩻 Das Notfall-CT hat eine zweite Tür zur Wartehalle, und Flurbett 20 hat jetzt einen piepsenden Monitor.", "⏸️ Pause heißt Pause: Im Menü und in den Einstellungen steht jetzt auch der Ton still."];
+const NEWS = ["📉 Die Nulllinie klingt jetzt wie auf der Intensivstation: der rote Asystolie-Alarm, ta-ta-ta – ta-ta. Aus der Ferne leise und dumpf, je näher du kommst, desto lauter und klarer. Probehören: Einstellungen → Töne.", "🩻 Durch die zweite Tür vom Notfall-CT kommt man jetzt auch durch.", "🪑 Die Bänke in der Wartehalle nehmen nur noch so viel Platz ein, wie sie wirklich groß sind. Patienten laufen weiter außen herum."];
 function showNews() {
   const seen = store.get("hospital-escape-news"); store.set("hospital-escape-news", GAME_VERSION);
   if (!seen || seen === GAME_VERSION || !store.get("hospital-escape-welcome") || mode !== "title") return;

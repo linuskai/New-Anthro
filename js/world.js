@@ -40,7 +40,7 @@ function safeRooms() {
 const safeRoomOf = (x, y) => { const s = safeRooms(); if (!s || x < 0 || y < 0 || x >= GW || y >= GH) return null; const k = s.id[y * GW + x]; return k >= 0 ? s.rooms[k] : null; };
 const roomBreached = r => !!r && !!run && run.mode === "night" && (r.occ > 0 || r.doors.some(d => d.open));
 const safeRoomOpen = (x, y) => roomBreached(safeRoomOf(x, y));
-const enemyPass = (x, y) => { const c = cell(x, y); if (c === "d" || c === ",") { const d = doorAt(x, y); if (!d) return false; if (!d.safe) return true; if (!run || run.mode !== "night") return false; if (!d.room) safeRooms(); return d.open || roomBreached(d.room); } if (c === "_") return safeRoomOpen(x, y); return !solidMove(c) && c !== "w"; };
+const enemyPass = (x, y) => { const c = cell(x, y); if (c === "d" || c === ",") { const d = doorAt(x, y); if (!d) return false; if (!d.safe) return true; if (!run || run.mode !== "night") return false; if (!d.room) safeRooms(); return d.open || roomBreached(d.room); } if (c === "_") return safeRoomOpen(x, y); return !solidMove(c) && c !== "w" && c !== "k"; };
 const blockedAt = (x, y) => {
   const tx = Math.floor(x), ty = Math.floor(y), c = cell(tx, ty);
   if (solidMove(c)) return true;
@@ -80,7 +80,7 @@ function distMap(sx, sy, pass = enemyPass) {
   }
   return d;
 }
-const keyPass = (x, y) => { const c = cell(x, y); if (c === "d" || c === ",") return !!doorAt(x, y); return !solidMove(c) && c !== "w"; }; // with a key: safe doors and the room behind them too
+const keyPass = (x, y) => { const c = cell(x, y); if (c === "d" || c === ",") return !!doorAt(x, y); return !solidMove(c) && c !== "w" && c !== "k"; }; // with a key: safe doors and the room behind them too
 const bfsNextEnemy = (sx, sy, gx, gy, pass = enemyPass) => { if (sx === gx && sy === gy) return null; const p = bfs(sx, sy, gx, gy, false, pass); return p && p.length > 1 ? p[1] : null; };
 
 // ---------- settings ----------

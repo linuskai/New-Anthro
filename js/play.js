@@ -327,7 +327,7 @@ function chase(e, t, dx, dy, d, dt, sp) {
   if (sees) e.callT = 20; else e.callT = Math.max(0, (e.callT || 0) - dt);
   const omniscient = e.hunter || (e.type === "C" && e.callT > 0 && !player.hidden && !playerSafe());
   if (sees || omniscient) { e.lastSeen = [player.x, player.y]; e.lostT = 0; e.searching = 0; }
-  if (sees && d < 1.2) { const st = Math.min(sp * dt, d), nx = e.x + dx / d * st, ny = e.y + dy / d * st; if (!blockedAt(nx, ny)) { e.x = nx; e.y = ny; e.tx = Math.floor(e.x); e.ty = Math.floor(e.y); } e.tyaw = Math.atan2(dx, dy); e.moving = true; e.speed = sp; return; }
+  if (sees && d < 1.2) { const st = Math.min(sp * dt, d), nx = e.x + dx / d * st, ny = e.y + dy / d * st; if (!blockedAt(nx, ny) && cell(Math.floor(nx), Math.floor(ny)) !== "k") { e.x = nx; e.y = ny; e.tx = Math.floor(e.x); e.ty = Math.floor(e.y); } e.tyaw = Math.atan2(dx, dy); e.moving = true; e.speed = sp; return; }
   const ls = e.lastSeen || [player.x, player.y];
   if (Math.hypot(ls[0] - e.x, ls[1] - e.y) > .8) { walkTo(e, Math.floor(ls[0]), Math.floor(ls[1]), sp, dt); e.lostT = (e.lostT || 0) + (sees ? 0 : dt); if (e.lostT < 9) return; }
   // arrived (or took too long): look around, then give up
@@ -636,27 +636,35 @@ function reaClockTick() {
   el.querySelector(".rc-d").textContent = m + " m"; el.classList.toggle("hurry", t <= 20);
 }
 function clearRea() { if (run && run.rea && run.rea.mesh && level) level.group.remove(run.rea.mesh); if (run) run.rea = null; reaLight.intensity = 0; flatlineStop(); }
-/* survival: while somebody has no pulse, a monitor sings the flatline. One long, unbroken tone, faint and muffled far away,
-   louder and clearer with every step closer. It stops with the pulse. */
-let flatTone = null;
-function flatlineTick() {
+/* survival: while somebody has no pulse, the monitor gives the asystole alarm, like on the ICU (red alarm, IEC high priority):
+   ta-ta-ta – ta-ta … ta-ta-ta – ta-ta, a short breath, and again. Faint and muffled from far away, louder and clearer with
+   every step closer, along the corridors rather than through the walls. It stops with the pulse. */
+const ASY_PULSES = [0, .23, .46, .94, 1.17, 1.95, 2.18, 2.41, 2.89, 3.12], ASY_EVERY = 5.4;
+let asyWave = null, flatTone = null;
+function asyVoice(dest) { // one monitor speaker: a bright beep with a few overtones
+  if (!asyWave) asyWave = actx.createPeriodicWave(new Float32Array(6), new Float32Array([0, 1, .32, .2, .12, .07]));
+  const o = actx.createOscillator(), env = actx.createGain(); o.setPeriodicWave(asyWave); o.frequency.value = 960; env.gain.value = 0; o.connect(env).connect(dest); o.start(); return { o, env };
+}
+function asyBurst(env, t0) { const g = env.gain; for (const p of ASY_PULSES) { const t = t0 + p; g.setValueAtTime(0, t); g.linearRampToValueAtTime(1, t + .012); g.setValueAtTime(1, t + .135); g.linearRampToValueAtTime(0, t + .16); } }
+function flatlineTick(dt) {
   const r = run && run.rea;
   if (!(r && !r.done && run.mode === "night" && actx && master)) { flatlineStop(); return; }
   if (!flatTone) {
-    try {
-      const o = actx.createOscillator(), o2 = actx.createOscillator(), h = actx.createGain(), lp = actx.createBiquadFilter(), g = actx.createGain();
-      o.type = "sine"; o.frequency.value = 940; o2.type = "sine"; o2.frequency.value = 1880; h.gain.value = .14; // a little overtone: a small monitor speaker, not a test tone
-      lp.type = "lowpass"; lp.frequency.value = 900; lp.Q.value = .5; g.gain.value = 0;
-      o.connect(lp); o2.connect(h).connect(lp); lp.connect(g).connect(master); o.start(); o2.start(); flatTone = { o, o2, g, lp };
-    } catch (e) { return; }
+    try { const lp = actx.createBiquadFilter(), g = actx.createGain(); lp.type = "lowpass"; lp.frequency.value = 1000; g.gain.value = 0; lp.connect(g).connect(master); flatTone = { ...asyVoice(lp), lp, g, next: actx.currentTime + .05, pathT: 0, dm: null }; } catch (e) { return; }
   }
-  const d = Math.hypot(r.x + .5 - player.x, r.y + .5 - player.y), k = Math.max(0, 1 - d / 30), t = actx.currentTime;
-  flatTone.g.gain.setTargetAtTime(.005 + .05 * k * k, t, .2); flatTone.lp.frequency.setTargetAtTime(600 + 4200 * k * k, t, .2);
+  const f = flatTone, now = actx.currentTime;
+  if (f.next < now) f.next = now + .05;
+  while (f.next < now + .5) { asyBurst(f.env, f.next); f.next += ASY_EVERY; }
+  if ((f.pathT -= dt) <= 0) { f.pathT = 1; f.dm = distMap(r.x, r.y, playerPass); } // the sound finds its way round the corners
+  const pd = f.dm ? f.dm[Math.floor(player.y) * GW + Math.floor(player.x)] : -1, eu = Math.hypot(r.x + .5 - player.x, r.y + .5 - player.y);
+  const d = pd >= 0 ? Math.max(eu, pd) : eu * 1.6, k = 1 / (1 + (Math.max(0, d - 1) / 3.2) ** 2); // 1 next to the patient, ~0.17 at 8 tiles, ~0.03 at 20
+  f.g.gain.setTargetAtTime(.003 + .09 * k, now, .25); f.lp.frequency.setTargetAtTime(900 + 5200 * k, now, .25);
 }
 function flatlineStop() {
   if (!flatTone) return; const f = flatTone; flatTone = null;
-  try { const t = actx.currentTime; f.g.gain.cancelScheduledValues(t); f.g.gain.setTargetAtTime(0, t, .04); f.o.stop(t + .3); f.o2.stop(t + .3); } catch (e) {}
+  try { const t = actx.currentTime; f.env.gain.cancelScheduledValues(t); f.g.gain.cancelScheduledValues(t); f.g.gain.setTargetAtTime(0, t, .03); f.o.stop(t + .25); } catch (e) {}
 }
+
 function startRea(x, y, timeout, mandatory) {
   const g = new THREE.Group();
   const p = makePerson({ skin: rnd(SKIN), hair: rnd(HAIR), hairStyle: "short", gown: true, shirt: 0x9cc6e6, noShadow: true });
@@ -1072,7 +1080,7 @@ function updateCamping(dt) {
 function updateNight(dt) {
   typeof creepTick === "function" && creepTick(dt); // things that move when you are not looking
   if (run.truceT > 0) run.truceT -= dt;
-  safeRoomTick(); flatlineTick();
+  safeRoomTick(); flatlineTick(dt);
   updateCamping(dt);
   if (level.watchers && level.watchers.length) for (const w of level.watchers) { // their heads, and the rest, turn after you. Slowly.
     const g = w.p.group, want = Math.atan2(player.x - w.x, player.y - w.y); let d = want - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); g.rotation.y += d * Math.min(1, dt * .9); }
