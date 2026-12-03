@@ -110,7 +110,7 @@ setTimeout(() => {
 }, 1600);
 
 // ---------- after an update: a small card "Neu in dieser Version" for players who have been here before ----------
-const NEWS = ["📢 Die Durchsagen in der Nacht tun jetzt etwas: Mal verraten sie allen, wo du stehst, mal schicken sie Hildegard, mal geht das Licht aus oder alle Türen knallen zu. Manchmal helfen sie auch: alle Patienten erstarren, oder es gibt Kuchen.", "🪞 In der Notaufnahme hängt ein Spiegel fest in der Putzkammer. Die 23-Uhr-Karte verrät, wo die Spiegel hängen.", "🗣️ Wer dich findet, erzählt jetzt eine von über 60 Geschichten statt immer derselben. Auch Hildegard hat eigene. Keine kommt zweimal, bevor alle dran waren.", "🖼️ Röntgenkästen und Fernseher hängen nicht mehr über Bildern und Postern.", "🩹 Behoben: Lief die Frist einer Pager-Aufgabe ab, während du gerade versorgt hast, gab es einen Fehler."];
+const NEWS = ["🪞 Die Spiegel sind größer. Dein Totenkopf passt jetzt ganz hinein.", "⛈️ Das Gewitter kommt etwas öfter, und der Donner lässt sich nach dem Blitz einen Moment mehr Zeit.", "📢 Aus Version 72: Durchsagen mit Folgen, ein Spiegel in der Putzkammer der ZNA, über 60 Geschichten, wenn dich jemand findet."];
 function showNews() {
   const seen = store.get("hospital-escape-news"); store.set("hospital-escape-news", GAME_VERSION);
   if (!seen || seen === GAME_VERSION || !store.get("hospital-escape-welcome") || mode !== "title") return;

@@ -1,6 +1,6 @@
 /* Hospital Escape 3D · game data (levels, people, items, dialogue content). Shared globals, loaded before world/level/game. */
 /* the version. When it changes, change it in three places: here, <meta name="hx-build"> in index.html, and CACHE in sw.js */
-const HX_BUILD = "72";
+const HX_BUILD = "73";
 /* the home-screen app sometimes starts with an old page from a cache while the scripts are new (or the other way round):
    then buttons are missing and the game hangs at the start. Clear every cache and load fresh, at most twice per tab. */
 function hxHeal(why) {
@@ -502,13 +502,13 @@ TYPES.J = { label: "SCHW. HILDEGARD", role: "Nachtwache · seit 1978", who: () =
   spec: () => ({ skin: 0xd8d0c8, hair: 0xf2f2f2, hairStyle: "bun", shirt: 0xf2efe6, pants: 0xf2efe6, robe: true, shoes: 0xf2f2f2, mood: "neutral", acc: "chart", scale: .97 }),
   walk: 0, approach: 1.9, range: 99, fov: -1, detect: 0, barks: ["…", "Kurven…", "Abzeichnen…"] }; // faster than you walk, slower than you run, even at dawn
 LEVELS.push({ key: "night", short: "5B · NACHTDIENST", name: "Station 5B · Nachtdienst", floor: "5. OG", room: 5, env: "night", final: true, night: true,
-  mirrors: [[19, 5, 0, 1, .6, .8], [32, 11, -1, 0, .45, .6]], // [x, y, towards the wall dx, dy, width, height]: look in, see yourself
+  mirrors: [[19, 5, 0, 1, .85, 1.15], [32, 11, -1, 0, .65, .85]], // [x, y, towards the wall dx, dy, width, height]: look in, see yourself
   safeNames: [["ARZTZIMMER 5B", "Hier bist du sicher. Fast."]],
   tip: "Überlebe bis 07:30, ohne dass dich jemand findet. Die Patienten schlafwandeln mit roten Augen über die Flure, die Nachtschwestern machen Runde. Wer dich erwischt, zählt: Dreimal gefunden, und die Nacht ist vorbei. Der Pager schickt dich trotzdem in die Zimmer.",
   objectives: [], exitText: "", lock: "Das Treppenhaus ist nachts verriegelt. Dienstende 07:00.",
   // a bigger ward with loops: two ring corridors, a cross corridor and side corridors, so you can always slip away (or get cornered)
   map: ["###################################", "#B::B#B::B#B::B#B::B#B::B#B::B#B:B#", "#::::#::::d::::#::x:d::::#::::d:9:#", "#::::#::::#::$:#::::#::::#::::#:::#", "##d####d####d####d####d####d####d##", "#........w....o.....N...Q.........#", "#..###d#####d###..##############..#", "#..#_____#:::::#..#:::::#::::::#..#", "#..#_S___#:::::#..#:::::#:w::::#..#", "#..#_____#:::::#..#::3::d::::::#..#", "#E.#__1__#::1::#.N#:::::#::9:::#..^", "#..#_____#:::::d..#:::::#::::::#..#", "#..#_____#::::M#..#::x::#::::w:#Q.#", "#..#_____#:::::#..#:::::#::::::#..#", "#..#############..###d#####d####..#", "#.....u....Q................w.....#", "##d####d####d####d####d####d####d##", "#::::#::::#:Q::#::::#::::#::x:#:::#", "#::$:d::::#::::d::::#::::d::::#:1:#", "#B::B#B::B#B::B#B::B#B::B#B::B#B:B#", "##d#########d#########d#########d##", "#w....u.....w.....o.......w....w..#", "#.######d#########d#########d####.#", "#.#::::::::::#::::::Y:::#:::::::#.#", "#.d:L::B:::::d::::::1:::d:::L:::#.#", "#.#::Y:::::w:#:::::B::::#::::w::d.#", "#.##########################.####.#", "#................................w#", "###################################"] });
-LEVELS.push({ extraDoors: [[23, 18]], lateDoors: [[31, 3]], mirrors: [[21, 19, 0, 1, .6, .8], [3, 6, 0, 1, .6, .8]], key: "nightER", short: "ZNA · NACHTDIENST", name: "Zentrale Notaufnahme · Nachtdienst", floor: "EG", room: 0, env: "night", final: true, night: true,
+LEVELS.push({ extraDoors: [[23, 18]], lateDoors: [[31, 3]], mirrors: [[21, 19, 0, 1, .85, 1.15], [3, 6, 0, 1, .85, 1.15]], key: "nightER", short: "ZNA · NACHTDIENST", name: "Zentrale Notaufnahme · Nachtdienst", floor: "EG", room: 0, env: "night", final: true, night: true,
   safeNames: [["PERSONALRAUM", "Die Tür klemmt. Gut so."]],
   plates: ["Putzkammer", "Notfall-CT", "Putzkammer", "Schockraum", "Personalraum", "Gipsraum", "Schockraum", "Ausnüchterung", "Lager", "Röntgen", "Kinder-Notfall", "Angehörige", "Lager"],
   tip: "Die Notaufnahme bei Nacht: Liegendanfahrt, Wartehalle, sechs Kabinen, Schockraum, Notfall-CT, Gipsraum, Ausnüchterung. Die Wartenden sind eingeschlafen. Im Stehen. Mit roten Augen. Manche wachen auf. Im Personalraum bist du sicher, aber nicht lange: Wer sich zu lange versteckt, wird geholt.",
