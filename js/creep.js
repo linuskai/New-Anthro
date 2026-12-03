@@ -95,7 +95,7 @@ function placeHandBoxes() {
   const spots = [];
   for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) {
     if (cell(x, y) !== "." || nearMirror(x, y)) continue;
-    for (const [dx, dy] of DIRS) if (cell(x + dx, y + dy) === "#" && cell(x - dx, y - dy) === "." && Math.hypot(x - player.x, y - player.y) > 8) spots.push([x, y, dx, dy]);
+    for (const [dx, dy] of DIRS) if (cell(x + dx, y + dy) === "#" && cell(x - dx, y - dy) === "." && faceFree(level, x, y, dx, dy) && Math.hypot(x - player.x, y - player.y) > 8) spots.push([x, y, dx, dy]); // never over a poster or a picture
   }
   spots.sort(() => Math.random() - .5);
   for (const sp of spots) {
@@ -392,7 +392,7 @@ function placeTVs() {
   const spots = [];
   for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) {
     if (cell(x, y) !== "." || nearMirror(x, y)) continue;
-    for (const [dx, dy] of DIRS) if (cell(x + dx, y + dy) === "#" && !(level.opened && level.opened.has((x + dx) + "," + (y + dy))) && cell(x - dx, y - dy) === "." && cell(x - 2 * dx, y - 2 * dy) === ".") spots.push([x, y, dx, dy]);
+    for (const [dx, dy] of DIRS) if (cell(x + dx, y + dy) === "#" && !(level.opened && level.opened.has((x + dx) + "," + (y + dy))) && cell(x - dx, y - dy) === "." && cell(x - 2 * dx, y - 2 * dy) === "." && faceFree(level, x, y, dx, dy)) spots.push([x, y, dx, dy]);
   }
   spots.sort(() => Math.random() - .5);
   // first one where people wait (the waiting hall), then two more somewhere else
@@ -594,6 +594,7 @@ function mirrorTick(dt) {
   // is your own face in the glass? (the foot of the perpendicular from your eye has to land on it)
   _md.copy(_mc).addScaledVector(m.n, -k).sub(m.c); const along = _md.dot(m.u), up = _md.y, inGlass = Math.abs(along) < m.w / 2 + .05 && Math.abs(up) < m.h / 2 + .12;
   m.looked = inGlass ? m.looked + dt : 0;
+  if (!run.mirrorMsg && !run.mirrorHint && k < 6 && !inGlass) { run.mirrorHint = 1; setMsg("Da hängt ein Spiegel. Stell dich davor und schau rein.", 3.5); } // so nobody walks past it
   if (m.looked > .5 && !m.seen) { m.seen = 1; R.act = "laugh"; R.actT = 1.7; mirrorCackle(); if (!run.mirrorMsg) { run.mirrorMsg = 1; setMsg("Im Spiegel: du. Etwas weniger Haut als sonst. Er grinst. Du grinst nicht.", 4.5, true); } else if (Math.random() < .5) setMsg(pick(["Der Spiegel. Der Kittel steht dir. Der Rest eher nicht.", "Dein Spiegelbild zwinkert. Du nicht.", "„Nachtdienst steht dir“, sagt das Spiegelbild. Es hat keine Lippen."]), 3.5, true); }
   if (!inGlass && m.looked === 0 && m.seen && Math.random() < dt * .05) m.seen = 0; // looked away long enough: next time it greets you again
   mirrorAnimate(R, dt, inGlass);

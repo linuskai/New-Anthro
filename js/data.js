@@ -1,6 +1,6 @@
 /* Hospital Escape 3D · game data (levels, people, items, dialogue content). Shared globals, loaded before world/level/game. */
 /* the version. When it changes, change it in three places: here, <meta name="hx-build"> in index.html, and CACHE in sw.js */
-const HX_BUILD = "71";
+const HX_BUILD = "72";
 /* the home-screen app sometimes starts with an old page from a cache while the scripts are new (or the other way round):
    then buttons are missing and the game hangs at the start. Clear every cache and load fresh, at most twice per tab. */
 function hxHeal(why) {
@@ -23,6 +23,17 @@ const PLAYER_R = .22, PLAYER_SPEED = 1.85;
 
 const rnd = a => a[Math.floor(Math.random() * a.length)];
 const pick = rnd;
+/* every line once before any comes back, across nights too (the order is remembered on the device) */
+function bagPick(key, pool) {
+  const k = "hospital-escape-bag-" + key; let seen = [];
+  try { seen = JSON.parse(localStorage.getItem(k) || "[]"); } catch (_) {}
+  if (!Array.isArray(seen)) seen = [];
+  let left = pool.map((_, i) => i).filter(i => !seen.includes(i));
+  if (!left.length) { const last = seen[seen.length - 1]; seen = []; left = pool.map((_, i) => i).filter(i => i !== last || pool.length < 2); }
+  const i = rnd(left); seen.push(i);
+  try { localStorage.setItem(k, JSON.stringify(seen)); } catch (_) {}
+  return pool[i];
+}
 const chance = p => Math.random() < p;
 const SKIN = [0xf1c9a5, 0xe0ac7e, 0xc68863, 0x8d5a3b, 0xf6d7bd, 0xb98058];
 const HAIR = [0x2b1d14, 0x5a3a22, 0x9a6b3f, 0xd9b26c, 0x1b1b1b, 0x8c8c8c, 0xb5462a];
@@ -485,7 +496,8 @@ ENV.night = { theme: "ward", fog: 0x05080a, near: 2, far: 17, hemi: .12, amb: .0
 TYPES.Q = { label: "SCHLAFWANDLER", role: "Patient · schläft (eigentlich)", who: () => nightER() ? rnd(["Hr. Brösel", "Fr. Mond", "Hr. Gähn", "Fr. Nacht", "Hr. Grau", "Fr. Schlummer", "Hr. Dösig", "Fr. Träumer", "Hr. Nickerchen", "Fr. Matt", "Hr. Müdling", "Fr. Daune", "Hr. Kissen", "Fr. Zwielicht"]) + ", Wartenummer " + (100 + Math.floor(Math.random() * 899))
     : rnd(["Hr. Brösel", "Fr. Mond", "Hr. Gähn", "Fr. Nacht", "Hr. Grau", "Fr. Schlummer", "Hr. Dösig", "Fr. Träumer", "Hr. Nickerchen", "Fr. Matt", "Hr. Müdling", "Fr. Daune", "Hr. Kissen", "Fr. Zwielicht"]) + ", " + rnd(["Zi. 5.0" + (1 + Math.floor(Math.random() * 9)), "Zi. 5.1" + Math.floor(Math.random() * 4), "Flurbett " + (1 + Math.floor(Math.random() * 6))]), av: "🧟", color: "#9fb8d8",
   spec: () => ({ skin: rnd([0xc9d0c4, 0xd8d0c4, 0xbfc8bc]), hair: 0x8c8c8c, hairStyle: rnd(["messy", "bald"]), gown: true, shirt: 0x9cc6e6, pants: 0x9cc6e6, shoes: 0xd9d4c8, pose: "zombie", mood: "tired", glowEyes: true, acc: rnd(["iv", null]) }),
-  walk: .32, approach: .72, range: 5, fov: .35, detect: .62, barks: ["Herr… Doktor…", "Ist… schon… Frühstück?", "Bleib… da…", "Mmmh… Schlaftablette…"] };
+  walk: .32, approach: .72, range: 5, fov: .35, detect: .62, barks: ["Herr… Doktor…", "Ist… schon… Frühstück?", "Bleib… da…", "Mmmh… Schlaftablette…", "Gefunden…", "Visite…? Jetzt…?", "Mein… Zimmer… ist… weg…", "Ich… hab… geklingelt…", "Tee…? Kamille…?", "Sie… sind… so… warm…", "Wo… ist… mein… Gebiss…?", "Nicht… weggehen…", "Ich… kann… nicht… schlafen…", "Wie… spät… ist… es…?"],
+  barksER: ["Bin… ich… dran…?", "Nummer… drei… hundert… zwölf…", "Seit… vierzehn… Uhr…", "Nur… ganz… kurz…", "Wartezeit…?", "Sie… sind… der… Arzt…", "Ich… war… zuerst… da…", "Mein… Zettel…", "Herr… Doktor…", "Nicht… vordrängeln…"] };
 TYPES.J = { label: "SCHW. HILDEGARD", role: "Nachtwache · seit 1978", who: () => "Schwester Hildegard", av: "🕯️", color: "#e8e4d0",
   spec: () => ({ skin: 0xd8d0c8, hair: 0xf2f2f2, hairStyle: "bun", shirt: 0xf2efe6, pants: 0xf2efe6, robe: true, shoes: 0xf2f2f2, mood: "neutral", acc: "chart", scale: .97 }),
   walk: 0, approach: 1.9, range: 99, fov: -1, detect: 0, barks: ["…", "Kurven…", "Abzeichnen…"] }; // faster than you walk, slower than you run, even at dawn
@@ -496,7 +508,7 @@ LEVELS.push({ key: "night", short: "5B · NACHTDIENST", name: "Station 5B · Nac
   objectives: [], exitText: "", lock: "Das Treppenhaus ist nachts verriegelt. Dienstende 07:00.",
   // a bigger ward with loops: two ring corridors, a cross corridor and side corridors, so you can always slip away (or get cornered)
   map: ["###################################", "#B::B#B::B#B::B#B::B#B::B#B::B#B:B#", "#::::#::::d::::#::x:d::::#::::d:9:#", "#::::#::::#::$:#::::#::::#::::#:::#", "##d####d####d####d####d####d####d##", "#........w....o.....N...Q.........#", "#..###d#####d###..##############..#", "#..#_____#:::::#..#:::::#::::::#..#", "#..#_S___#:::::#..#:::::#:w::::#..#", "#..#_____#:::::#..#::3::d::::::#..#", "#E.#__1__#::1::#.N#:::::#::9:::#..^", "#..#_____#:::::d..#:::::#::::::#..#", "#..#_____#::::M#..#::x::#::::w:#Q.#", "#..#_____#:::::#..#:::::#::::::#..#", "#..#############..###d#####d####..#", "#.....u....Q................w.....#", "##d####d####d####d####d####d####d##", "#::::#::::#:Q::#::::#::::#::x:#:::#", "#::$:d::::#::::d::::#::::d::::#:1:#", "#B::B#B::B#B::B#B::B#B::B#B::B#B:B#", "##d#########d#########d#########d##", "#w....u.....w.....o.......w....w..#", "#.######d#########d#########d####.#", "#.#::::::::::#::::::Y:::#:::::::#.#", "#.d:L::B:::::d::::::1:::d:::L:::#.#", "#.#::Y:::::w:#:::::B::::#::::w::d.#", "#.##########################.####.#", "#................................w#", "###################################"] });
-LEVELS.push({ extraDoors: [[23, 18]], lateDoors: [[31, 3]], mirrors: [[21, 19, 0, 1, .6, .8], [16, 17, -1, 0, .45, .6]], key: "nightER", short: "ZNA · NACHTDIENST", name: "Zentrale Notaufnahme · Nachtdienst", floor: "EG", room: 0, env: "night", final: true, night: true,
+LEVELS.push({ extraDoors: [[23, 18]], lateDoors: [[31, 3]], mirrors: [[21, 19, 0, 1, .6, .8], [3, 6, 0, 1, .6, .8]], key: "nightER", short: "ZNA · NACHTDIENST", name: "Zentrale Notaufnahme · Nachtdienst", floor: "EG", room: 0, env: "night", final: true, night: true,
   safeNames: [["PERSONALRAUM", "Die Tür klemmt. Gut so."]],
   plates: ["Putzkammer", "Notfall-CT", "Putzkammer", "Schockraum", "Personalraum", "Gipsraum", "Schockraum", "Ausnüchterung", "Lager", "Röntgen", "Kinder-Notfall", "Angehörige", "Lager"],
   tip: "Die Notaufnahme bei Nacht: Liegendanfahrt, Wartehalle, sechs Kabinen, Schockraum, Notfall-CT, Gipsraum, Ausnüchterung. Die Wartenden sind eingeschlafen. Im Stehen. Mit roten Augen. Manche wachen auf. Im Personalraum bist du sicher, aber nicht lange: Wer sich zu lange versteckt, wird geholt.",
@@ -517,7 +529,7 @@ const STORY_NIGHT_ER = [
 ];
 const NIGHT_HOURS_ER = [
   ["22:00", "Übergabe", "Der Pager schickt dich durchs Haus: Schockraum, CT, Gips, Ausnüchterung. Regel 1: nicht gefunden werden. Regel 2: niemand stirbt. Bei Reanimationsalarm sofort los, dann lässt dich auch jeder in Ruhe."],
-  ["23:00", "Wartehalle", "Die Wartenden sind eingeschlafen. Im Stehen. Mit roten Augen. Sie schlurfen Richtung Anmeldung."],
+  ["23:00", "Wartehalle", "Die Wartenden sind eingeschlafen. Im Stehen. Mit roten Augen. Sie schlurfen Richtung Anmeldung. Und in der Putzkammer hängt ein Spiegel. Wer reinschaut, sieht sich selbst. Fast."],
   ["00:00", "Geisterstunde", "Die Schiebetür öffnet sich von allein. Draußen ist niemand. Drinnen jetzt schon: Dr. Ewig aus dem Keller."],
   ["01:00", "Triage nach Hildegard", "Am Ende der Wartehalle: eine Schwesternhaube. Sie sortiert nach Dringlichkeit. Sie macht ihre Runde. Wenn sie dich bemerkt, kommt sie. Aber nur, wenn du NICHT hinsiehst."],
   ["02:00", "Nachtstrom", "Das Haus schaltet in den Sparmodus. Der Schockraum geht aus. Die Monitore piepen trotzdem weiter."],
@@ -555,7 +567,7 @@ const nightPlace = () => nightER() ? "Notaufnahme" : "Station 5B";
 const nightHours = () => nightER() ? NIGHT_HOURS_ER : NIGHT_HOURS;
 const NIGHT_HOURS = [
   ["22:00", "Übergabe", "Der Pager schickt dich in die Zimmer. Regel 1: nicht gefunden werden. Regel 2: niemand stirbt. Bei Reanimationsalarm sofort los, dann lässt dich auch jeder in Ruhe."],
-  ["23:00", "Schlafenszeit", "Die Patienten schlafen. Einige davon im Stehen. Auf dem Flur. Mit roten Augen."],
+  ["23:00", "Schlafenszeit", "Die Patienten schlafen. Einige davon im Stehen. Auf dem Flur. Mit roten Augen. Und auf den Fluren hängen zwei Spiegel. Wer reinschaut, sieht sich selbst. Fast."],
   ["00:00", "Geisterstunde", "Die Wanduhr schlägt zwölf. Sie hat keine Glocke. Dr. Ewig ist aus dem Keller hochgekommen."],
   ["01:00", "Schwester Hildegard", "Am Ende des Flurs: eine Schwesternhaube. Sie macht ihre Runde. Wenn sie dich bemerkt, kommt sie. Aber nur, wenn du NICHT hinsiehst."],
   ["02:00", "Nachtstrom", "Das Haus schaltet in den Sparmodus. Stromausfälle. Türen fallen von allein zu."],

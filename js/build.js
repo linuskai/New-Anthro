@@ -67,9 +67,13 @@ const bicepsPosterTex = () => canvasTex(256, 360, (g, w, h) => {
   g.strokeStyle = "rgba(120,60,40,.5)"; g.lineWidth = 2; g.beginPath(); g.moveTo(70, 226); g.quadraticCurveTo(100, 214, 128, 228); g.stroke(); // a vein
   g.fillStyle = "#fff"; g.font = "800 20px sans-serif"; g.fillText("Dr. Kreuzer · 52 cm", w / 2, 318); g.font = "italic 600 15px sans-serif"; g.fillText("„Leg day is a myth.“", w / 2, 344);
 }, "bicepsPoster");
+/* which wall faces already carry something (a poster, a lightbox, a TV, a shelf): things put up later look for an empty one */
+const faceKey = (x, y, dx, dy) => x + "," + y + "," + dx + "," + dy;
+const faceUse = (lv, x, y, dx, dy) => (lv.wallUsed || (lv.wallUsed = new Set())).add(faceKey(x, y, dx, dy));
+const faceFree = (lv, x, y, dx, dy) => !(lv.wallUsed && lv.wallUsed.has(faceKey(x, y, dx, dy)));
 function wallPlace(lv, obj, x, y, dx, dy, along = 0, yPos = 0, col) {
   const fx = (x + .5) * S + dx * S / 2, fz = (y + .5) * S + dy * S / 2;
-  obj.position.set(fx + (dy ? along : 0), yPos, fz + (dx ? along : 0)); obj.rotation.y = Math.atan2(-dx, -dy); lv.group.add(obj);
+  obj.position.set(fx + (dy ? along : 0), yPos, fz + (dx ? along : 0)); obj.rotation.y = Math.atan2(-dx, -dy); lv.group.add(obj); faceUse(lv, x, y, dx, dy);
   if (col) {
     const [w, d] = col, lx = dy ? fx + along : fz + along;
     if (dx) { const x0 = dx > 0 ? fx - d : fx, z0 = lx - w / 2; addCollider(lv, x0, z0, x0 + d, z0 + w); }

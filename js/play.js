@@ -472,7 +472,7 @@ function updateEnemy(e, dt) {
   if (e.investigate && e.state !== "spot") {
     const iv = e.investigate; iv.t -= dt;
     if (iv.t <= 0 || Math.hypot(e.x - iv.x, e.y - iv.y) < .7) { e.pause = 1.5; delete e.investigate; }
-    else { walkTo(e, Math.floor(iv.x), Math.floor(iv.y), t.walk * 1.5, dt); return; }
+    else { walkTo(e, Math.floor(iv.x), Math.floor(iv.y), iv.fast ? Math.max(t.walk * 1.5, t.approach * .95) : t.walk * 1.5, dt); return; }
   }
   if (e.state === "sus") { e.tyaw = Math.atan2(dx, dy); return; }
   if (e.state === "spot") { chase(e, t, dx, dy, d, dt, t.approach * (settings.diff === "easy" ? .85 : 1) * (run.mode === "night" && run.minutes > NIGHT_DAWN ? 1.3 : 1)); return; }
@@ -1013,6 +1013,7 @@ function newTask() {
     } });
 }
 function completeTask() {
+  if (!run || !run.task) return; // the deadline ran out in the very second you finished: nothing left to complete
   if (run.task.mesh) level.group.remove(run.task.mesh); run.truceT = 10;
   run.nightDone++; run.task = null; run.taskT = 42 + Math.random() * 22; sfx.ding();
   // what a finished job is worth: energy, a stretch of undisturbed rest in the safe room, and every third one makes them forget they found you once
@@ -1030,19 +1031,101 @@ function failTask() {
   updateHud(); checkDeath();
 }
 /* found: they did not look for you all night for nothing. A short talk about the emergency that is none. It changes nothing; that is the point. */
-const NIGHT_PA = ["„Liebe Nachtschicht: Schlafen ist nicht vorgesehen. Für die Patienten schon. Bitte nicht verwechseln.“",
-  "„Der diensthabende Arzt bitte auf alle Stationen. Gleichzeitig. Wer sich teilen kann, bekommt eine Zulage. Brutto.“",
-  "„Wegen Personalmangel ist der Diensthabende ab sofort für das ganze Haus zuständig. Und das Nachbarhaus. Und den Parkplatz.“",
-  "„Es wurde ein Feierabend gefunden. Er kann an der Pforte abgeholt werden. Er ist von 2011 und sehr scheu.“",
-  "„Das Controlling dankt der Nachtschicht für ihren Einsatz. Es schläft jetzt. Gute Nacht.“",
-  "„Die Kantine hat geöffnet. Von 12:00 bis 12:05 Uhr. Mittags. Gestern.“",
-  "„Schwester Hildegard bitte NICHT an die Information. Sie ist schon da. Sie steht hinter der Person, die das hier liest.“",
+/* the night announcements are not just jokes: someone up there is watching you, and what they say happens.
+   Sometimes it helps (everyone freezes, cake lures them away), mostly it does not (they all come to where you are,
+   Hildegard gets your location, the lights go out, every door slams). Never twice the same in one night. */
+const NIGHT_PA_FLAVOR = ["„Es wurde ein Feierabend gefunden. Er kann an der Pforte abgeholt werden. Er ist von 2011 und sehr scheu.“",
   "„Der Hintergrunddienst ist erreichbar. Er schläft in einem Schrank im Keller. Klopfen Sie dreimal. Klopfen Sie nicht viermal.“",
   "„Die Uhren im Haus wurden aus Kostengründen gebeten, langsamer zu laufen. Sie haben zugestimmt. Die Nacht dauert jetzt elf Stunden.“",
   "„Achtung: Ein Schaf aus Zimmer 9 zählt jetzt die Patienten. Bei 34 schläft es ein. Wir sind bei 33.“",
-  "„Die Wartenummer 312 wird aufgerufen. Sie ist bereits da. Sie steht in jedem Raum gleichzeitig.“",
-  "„Gute Nachricht: Ihre Ruhezeit wurde genehmigt. Sie beginnt 07:30 Uhr. Übermorgen.“",
-  "„Wir bitten um Verständnis.“ (Mehr kam nicht. Das Mikrofon atmet noch.)"];
+  "„Wir bitten um Verständnis.“ (Mehr kam nicht. Das Mikrofon atmet noch.)",
+  "„Der Pförtner meldet: Jemand will rein. Er klopft von innen.“",
+  "„Wer im Aufzug steht: Bitte nicht in den Spiegel sehen. Der Aufzug hat keinen Spiegel.“"];
+const NIGHT_PA_FLAVOR_ER = ["„Der Fahrer des Rettungswagens wird gebeten, seinen Patienten wieder mitzunehmen. Der Patient wird gebeten, nicht hinterherzulaufen.“",
+  "„Die Wartezeit beträgt aktuell: ja.“",
+  "„Das Notfall-CT bittet um Ruhe. Es versucht, sich an etwas zu erinnern.“"];
+/* where you are, said out loud: the nearest door sign, or just "on the corridor" */
+function paWhere() {
+  let best = null, bd = 6.5;
+  for (const d of level.doors) { const name = d.safe ? null : d.plate || (d.num ? nightRoom(d.num) : null); if (!name) continue; const dd = Math.hypot(d.x + .5 - player.x, d.y + .5 - player.y); if (dd < bd) { bd = dd; best = name; } }
+  const inRoom = level.zone[Math.floor(player.y) * GW + Math.floor(player.x)] !== 1;
+  return !best ? "auf dem Flur. Allein. Noch" : inRoom ? "in „" + best + "“" : "auf dem Flur, gleich bei „" + best + "“";
+}
+/* everyone of these kinds within reach walks to where you are standing right now. Fast. */
+function paCall(types, secs, reach) {
+  let n = 0;
+  for (const e of level.enemies) if (!e.gone && types.includes(e.type) && Math.hypot(e.x - player.x, e.y - player.y) < reach) { e.investigate = { x: player.x, y: player.y, t: secs, fast: true }; e.stun = 0; n++; }
+  return n;
+}
+const paEasy = () => settings.diff === "easy";
+const NIGHT_PA_EVENTS = [
+  { k: "ortung", bad: true, w: 3, ok: () => true, run() {
+      const txt = pick([`„Kurze Durchsage für alle Patienten: Der diensthabende Arzt ist gerade ${paWhere()}. Er hat jetzt Zeit für Sie.“`,
+        `„Gute Nachricht für alle mit einer Frage: Der Arzt ist ${paWhere()}. Er läuft nicht weg. Hoffentlich.“`,
+        `„Der Diensthabende ist gefunden. Er ist ${paWhere()}. Bitte alle hin. Langsam. Er erschrickt leicht.“`]);
+      const n = paCall(nightER() ? ["Q", "Z", "N"] : ["Q", "N"], paEasy() ? 12 : 18, 16); run.paHuntT = paEasy() ? 12 : 18;
+      setTimeout(() => { if (mode !== "play") return; sfx.stinger(); setMsg(n ? "Überall Schlurfen. Sie kommen hierher. Weg da!" : "Schlurfen. Weit weg. Diesmal.", 4, true); }, 1800);
+      return [txt, "bad"]; } },
+  { k: "hilde", bad: true, w: 3, ok: () => level.hilde && !level.hilde.gone && !(level.hilde.hunt > 0), run() {
+      const txt = pick([`„Schwester Hildegard, bitte zum Diensthabenden. Er ist ${paWhere()}.“ Eine Pause. „Sie weiß es schon.“`,
+        `„Schwester Hildegard: Der Arzt ist ${paWhere()}. Bitte die Kurven gleich mitbringen. Alle.“`,
+        `„Hildegard. Er ist ${paWhere()}.“ Niemand hat das Mikrofon angefasst.`]);
+      setTimeout(() => { if (mode === "play" && hildeHunt(paEasy() ? 11 : 16, "Die Kerze dreht sich. Hildegard kommt. Schau sie an, dann bleibt sie stehen.")) sfx.stinger(); }, 1500);
+      return [txt, "bad"]; } },
+  { k: "hildeSoon", w: 2, once: true, ok: () => !level.hilde && run.hour < 3, run() {
+      setTimeout(() => noise(0, 1.2, 1800, 1, .03), 2600);
+      return ["„Schwester Hildegard meldet sich zum Dienst. Um 01:00 Uhr. Sie war noch nie zu spät. Sie war noch nie krank. Sie war noch nie …“ (Rauschen)", "bad"]; } },
+  { k: "licht", bad: true, w: 2, ok: () => run.hour >= 1 && blackout <= 0, run() {
+      setTimeout(() => { if (mode !== "play") return; blackout = Math.max(blackout, paEasy() ? 6 : 9); sfx.powerDown(); setMsg("Dunkel. Ganz dunkel. Irgendwo schlurft jemand los.", 3.5, true); }, 2600);
+      return [pick(["„Aus Kostengründen schalten wir das Licht jetzt ab. Für zehn Sekunden. Bitte bleiben Sie, wo Sie sind. Wir finden Sie.“", "„Stromsparprogramm Nacht. In drei … zwei … eins …“"]), "bad"]; } },
+  { k: "tueren", bad: true, w: 2, ok: () => level.doors.filter(d => d.open && !d.safe).length >= 3, run() {
+      const ds = level.doors.filter(d => d.open && !d.safe && Math.hypot(d.x + .5 - player.x, d.y + .5 - player.y) > 2 && !level.enemies.some(e => Math.floor(e.x) === d.x && Math.floor(e.y) === d.y)).sort(() => Math.random() - .5).slice(0, 8);
+      ds.forEach((d, i) => setTimeout(() => { if (mode !== "play" || !run || run.mode !== "night" || !d.open || (Math.floor(player.x) === d.x && Math.floor(player.y) === d.y) || level.enemies.some(e => Math.floor(e.x) === d.x && Math.floor(e.y) === d.y)) return; setDoor(d, false, true); sfx.slam(); }, 2200 + i * 260));
+      return [pick(["„Brandschutzübung. Alle Türen schließen JETZT. Wer drin ist, bleibt drin. Wer draußen ist: viel Glück.“", "„Achtung, die Türen schließen. Bitte nicht dazwischen stehen. Und nicht dahinter. Und nicht davor.“"]), "bad"]; } },
+  { k: "freeze", w: 3, ok: () => level.enemies.some(e => e.type === "Q" && !e.gone), run() {
+      const secs = paEasy() ? 13 : 10;
+      for (const e of level.enemies) if (e.type === "Q" && !e.gone) { e.stun = secs; e.aw = 0; e.state = "idle"; delete e.investigate; emote(e, "😴"); }
+      run.paFreezeT = secs;
+      setTimeout(() => mode === "play" && setMsg(`Auf dem ganzen Flur bleiben sie stehen. Mitten im Schritt. ${secs} Sekunden. Nutze sie.`, 4), 1200);
+      setTimeout(() => mode === "play" && run && run.mode === "night" && setMsg("Sie gehen wieder. Ins Bett ist keiner gegangen.", 3, true), secs * 1000 + 1200);
+      return [pick(["„Alle Patienten bitte SOFORT zurück in die Betten. Das ist keine Bitte.“", "„Achtung, Bettruhe! Wer jetzt noch läuft, bekommt Visite. Vom Chefarzt.“"]), "good"]; } },
+  { k: "kuchen", w: 2, ok: () => !(lure && lure.t > 0), run() {
+      setTimeout(() => { if (mode !== "play") return; const [x, y] = farthestTile(); lure = { x, y, t: paEasy() ? 16 : 13 }; setMsg("Alle drehen um. Richtung Kuchen. Jetzt!", 3.5, true); }, 1500);
+      return [nightER() ? "„Gratis Kaffee am Automaten! Nur jetzt. Nur für Wartende. Bitte drängeln Sie nicht. Sie drängeln.“" : "„Gratis Kuchen in der Teeküche! Nur heute. Nur für Patienten. Und für Hildegard.“", "good"]; } },
+  { k: "nummer", bad: true, w: 3, ok: () => nightER(), run() {
+      const n = pick(["312", "666", "013", "000", "404"]);
+      if (level.numBoard) { level.numBoard.material.map = textTex(["NUMMER", n], "#0a0a0a", "#ff3a2a", 256, 160, 64); level.numBoard.material.needsUpdate = true; }
+      setTimeout(() => { if (mode !== "play") return; wakeWatcher(); const k = paCall(["Z", "Q"], paEasy() ? 10 : 15, 14); setMsg(`In der Wartehalle stehen sie auf. Alle haben einen Zettel. Auf allen steht ${n}.${k ? " Sie suchen den Arzt." : ""}`, 4.5, true); sfx.stinger(); }, 1800);
+      return [pick([`„Wartenummer ${n}, bitte zum Diensthabenden. Er ist ${paWhere()}.“`, `„Nummer ${n}. Nummer ${n}. Nummer ${n}, bitte. Er wartet ${paWhere()}.“`]), "bad"]; } },
+  { k: "hinter", bad: true, w: 2, ok: () => run.hour >= 2 && level.enemies.filter(e => e.type === "Q" && !e.gone).length < 12, run() {
+      setTimeout(() => {
+        if (mode !== "play") return; blackout = Math.max(blackout, .6); const fx = Math.sin(player.yaw), fy = Math.cos(player.yaw); // behind you
+        for (let d = 5; d >= 3; d -= .5) { const tx = Math.floor(player.x + fx * d), ty = Math.floor(player.y + fy * d);
+          if (cell(tx, ty) === "." && los(player.x, player.y, tx + .5, ty + .5)) { const e = spawnEnemy(level, "Q", tx + .5, ty + .5); e.label.visible = false; e.stun = 2.5; e.aw = .5; e.tyaw = Math.atan2(player.x - e.x, player.y - e.y); break; } }
+        sfx.whisper(); setMsg("Hinter dir atmet jemand.", 3, true); }, 2400);
+      return ["„B̷i̶t̴t̵e̷ ̴d̶r̸e̷h̴e̵n̶ ̸S̵i̶e̷ ̴s̸i̵c̷h̶ ̸j̵e̷t̸z̴t̵ ̷n̴i̶c̸h̵t̷ ̴u̶m̸.“", "bad glitch"]; } },
+  { k: "lampe", bad: true, w: 3, ok: () => lampVisible(), run() {
+      const n = paCall(["Q", "N", "Z"], 12, 12); setTimeout(() => mode === "play" && setMsg(n ? "Lampe aus! Sie haben das Licht gesehen." : "Lampe aus. Sicher ist sicher.", 3.5, true), 1500);
+      return ["„Bitte schalten Sie Ihre Taschenlampe aus. Man sieht Sie sonst. Von überall.“", "bad"]; } },
+  { k: "stand", w: 2, ok: () => true, run() {
+      const n = run.found || 0;
+      return [n ? `„Zwischenstand: Der Diensthabende wurde heute Nacht ${n === 1 ? "einmal" : "zweimal"} gefunden. Wer ihn als Nächstes findet, darf ihn behalten.“` : "„Zwischenstand: Der Diensthabende wurde noch nicht gefunden. Die Wetten stehen neun zu eins. Gegen ihn.“", ""]; } },
+  { k: "flavor", w: 2, again: true, ok: () => true, run() { return [pick(nightER() && Math.random() < .5 ? NIGHT_PA_FLAVOR_ER : NIGHT_PA_FLAVOR), ""]; } },
+];
+function nightPA() {
+  const calm = nightTruce() || playerSafe() || player.hidden || run.minutes >= NIGHT_END; // nobody gets hunted while saving a life (or while hiding: the hunt would be over before it began)
+  let pool = NIGHT_PA_EVENTS.filter(v => !(run.paUsed || []).includes(v.k) && v.ok() && !(calm && v.bad));
+  if (run.paLastBad && pool.some(v => !v.bad)) pool = pool.filter(v => !v.bad); // never two bad ones in a row
+  if (!pool.length) { run.paUsed = (run.paUsed || []).filter(k => NIGHT_PA_EVENTS.find(v => v.k === k).once); pool = NIGHT_PA_EVENTS.filter(v => !run.paUsed.includes(v.k) && v.ok() && !(calm && v.bad)); }
+  if (!pool.length) return false;
+  let r = Math.random() * pool.reduce((a, v) => a + v.w, 0), ev = pool[pool.length - 1];
+  for (const v of pool) if ((r -= v.w) < 0) { ev = v; break; }
+  if (!ev.again) (run.paUsed = run.paUsed || []).push(ev.k);
+  run.paLastBad = !!ev.bad;
+  const [text, cls] = ev.run();
+  sfx.pa(); paBanner(text, cls, cls && cls.includes("bad") ? "Durchsage · betrifft dich" : cls === "good" ? "Durchsage · gute Nachricht" : "Durchsage");
+  return true;
+}
 const FOUND_TALKS = {
   Q: [["„Herr Doktor, meine Nase läuft. Aber nur links. Warum nicht rechts?“", ["„Das ist Zufall.“", "„Zufall gibt es nicht. Das hat mein Heilpraktiker gesagt.“ Er hält die rechte Nasenseite zu. Zur Sicherheit."], ["„Soll ich rechts nachsehen?“", "Er dreht dir die rechte Seite zu. Ihr schaut gemeinsam hinein. Da ist nichts. Das beunruhigt ihn am meisten."], ["„Seien Sie froh.“", "„Bin ich nicht.“ Er schlafwandelt beleidigt weiter."]],
     ["„Ich hab eine Zecke gesehen. Im Fernsehen. Seitdem juckt es.“", ["„Das ist psychosomatisch.“", "„Psycho was? Ich bin nicht verrückt. Ich hab nur ferngesehen.“"], ["„Welcher Sender?“", "„Arte.“ Du nickst ernst. Arte-Zecken sind die schlimmsten."], ["„Umschalten hilft.“", "Er probiert es mit der Fernbedienung, die er nicht dabei hat. Es hilft trotzdem."]],
@@ -1065,8 +1148,72 @@ const FOUND_TALKS = {
   C: [["„Ah. Sie sind ja noch da. Gut. Ich hätte da einen Gedanken zur Visitenkultur.“ Es ist fünf Uhr.", ["Zuhören", "Der Gedanke hat eine Einleitung. Und ein Fazit. Dazwischen liegt Davos."], ["„Um diese Zeit?“", "„Die besten Ideen habe ich im Stehen.“ Er hat sie alle im Stehen. Vor dir."], ["„Ich bin eigentlich im Notfall.“", "„Das hier ist wichtiger.“ Es ist nicht wichtiger."]]],
   g: [["„Ich suche meinen Feierabend. Hast du ihn gesehen? 2009 war er noch da.“", ["„Nein. Meinen auch nicht.“", "Er nickt langsam. „Dann suchen wir zusammen.“ Bitte nicht."], ["„Vielleicht im Keller?“", "„Da komme ich ja her.“"], ["„Geh nach Hause, Ewig.“", "„Ich BIN zu Hause.“ Das ist das Traurigste, was du heute gehört hast."]]],
 };
+/* more of them: nobody should hear the same story twice in a row (bagPick goes through all of them first) */
+FOUND_TALKS.Q.push(
+  ["„Herr Doktor, ich hab geträumt, ich wäre wach. Jetzt weiß ich nicht mehr, was stimmt.“", ["„Sie schlafen.“", "„Dann ist das hier ein Traum?“ Er kneift dich. Nicht sich. Dich."], ["„Sie sind wach.“", "„Dann ist das hier echt?“ Er schaut auf deinen Kittel. „Oh nein.“"], ["„Ich weiß es auch nicht.“", "Ihr steht eine Weile da. Keiner von euch wacht auf."]],
+  ["„Ich hab geklingelt. Um zehn. Wegen dem Licht.“ Er zeigt nach oben. Das Licht ist aus.", ["„Es ist doch aus.“", "„Eben. Ich wollte es AN haben.“"], ["„Soll ich es anmachen?“", "„Nein, jetzt hab ich mich dran gewöhnt.“"], ["„Ich notiere es.“", "Er schaut zu, wie du nichts schreibst. Er nickt zufrieden."]],
+  ["„Mein Gebiss ist weg. Es war im Glas. Jetzt ist nur noch das Glas da.“", ["„Wir suchen es morgen.“", "„Es sucht MICH. Ich hör es klappern.“ Du hörst es jetzt auch."], ["„Haben Sie es verschluckt?“", "Er denkt nach. Er lächelt. Zahnlos. Das beantwortet nichts."], ["Unter das Bett schauen", "Da ist es nicht. Aber ein zweites Glas. Mit einem fremden Gebiss. Es grinst."]],
+  ["„Ist das hier die Kantine?“ Es ist der Flur. Es ist drei Uhr.", ["„Die Kantine hat zu.“", "„Seit wann?“ – „Seit 1994.“ Er nickt. „Das erklärt das Schnitzel.“"], ["„Ja.“", "Er bestellt ein Schnitzel. Bei dir. Du nimmst die Bestellung auf. Was soll's."], ["„Sie sind nüchtern.“", "„Seit wann?“ – „Seit gestern.“ Er sieht dich an wie einen Verräter."]],
+  ["„Ich muss mal. Aber ich weiß nicht mehr, wo.“", ["„Den Flur runter, links.“", "Er geht rechts. Das ist jetzt das Problem des Frühdienstes."], ["„Haben Sie einen Katheter?“", "Er schaut an sich herunter. „Jetzt ja.“ Er ist überrascht. Du auch."], ["„Ich bring Sie hin.“", "Er nimmt deine Hand. Seine ist eiskalt. Nach zwei Metern findet er den Weg allein."]],
+  ["„Meine Infusion piept. In meinem Kopf. Seit Dienstag.“", ["„Sie haben keine Infusion.“", "„Dann piept was anderes.“ Ihr lauscht. Es piept. Leise. Irgendwo."], ["„Ich stell sie ab.“", "Du drückst auf seinen Ellbogen. Es hört auf. Er ist beeindruckt. Du auch."], ["„Hier piept alles.“", "„Ich weiß.“ Er seufzt. „Ich wollte nur nicht allein piepen.“"]],
+  ["„Ich hab die Schwester gefragt, wann ich entlassen werde. Sie hat gelacht. Seitdem lacht sie, wenn sie mich sieht.“", ["„Bald.“", "Jetzt lachst du auch. Er schaut dich enttäuscht an."], ["„Wer ist Ihr Arzt?“", "Er zeigt auf dich. Du hast ihn noch nie gesehen. Er dich seit drei Wochen."], ["„Morgen.“", "„Das hat sie auch gesagt.“ Vor zwölf Tagen."]],
+  ["„Haben Sie meinen Zimmernachbarn gesehen? Er war gestern noch da. Und heute auch. Aber anders.“", ["„Wie anders?“", "„Stiller.“ Er schaut dich lange an. Du gehst lieber nicht nachsehen."], ["„Er wurde verlegt.“", "„Wohin?“ – „Intensiv.“ – „Er liegt aber noch da.“ Ihr schweigt beide."], ["„Er schläft.“", "„Mit offenen Augen?“ Er macht es vor. Rote Augen. Sehr offen."]],
+  ["„Die Wand hat mit mir geredet. Sie will auch nach Hause.“", ["„Was hat sie gesagt?“", "„Dass Sie schon wieder Überstunden machen.“ Die Wand hat recht."], ["„Wände reden nicht.“", "Die Wand räuspert sich. Ihr dreht euch beide langsam um."], ["„Grüßen Sie sie.“", "Er grüßt. Die Wand grüßt zurück. Du wirst das nicht dokumentieren."]],
+  ["„Ich glaub, ich hab Fieber.“ Er hält dir die Stirn hin. Sie ist eiskalt.", ["„Sie sind eiskalt.“", "„Ja. Fieber nach innen.“ Er nickt fachkundig."], ["„Messen wir.“", "Das Thermometer zeigt 31,2. Dann zeigt es kurz gar nichts mehr. Vermutlich ein Defekt."], ["Decke holen", "Du deckst ihn zu. Im Stehen. Mitten auf dem Flur. Er schnarcht sofort."]],
+  ["„Herr Doktor, sind Sie echt? Die letzten drei waren es nicht.“", ["„Ich bin echt.“", "„Das haben die anderen auch gesagt.“ Er pikst dich mit dem Finger. Er ist nicht überzeugt."], ["„Welche drei?“", "Er zeigt den Flur hinunter. Dort steht niemand. Noch."], ["„Nein.“", "„Wusste ich's doch.“ Er geht zufrieden weiter. Du bist ein bisschen beleidigt."]],
+  ["„Darf ich rauchen?“ Er hat keine Zigarette. Er hat einen Holzspatel.", ["„Hier nicht.“", "„Wo dann?“ – „Nirgends.“ Er steckt den Spatel enttäuscht hinters Ohr."], ["„Sie haben Sauerstoff.“", "„Eben. Dann brennt es besser.“ Du nimmst ihm den Spatel weg."], ["„Seit wann rauchen Sie?“", "„Seit gerade eben. Ich wollte mal was Neues ausprobieren.“"]],
+  ["„Ich hab Hunger. Aber nur auf Pudding. Vanille. Von 1987.“", ["„Es gibt nur Schokolade.“", "Er weint kurz. Eine Träne. Rot. Dann ist er wieder ruhig."], ["„Morgen gibt's Pudding.“", "„Das sagen Sie seit 1987.“ Du warst 1987 noch nicht hier. Glaubst du."], ["Einen Keks anbieten", "Er nimmt ihn. „Für später.“ Unter seinem Kissen liegen schon 40 Kekse."]],
+  ["„Ich such meine Brille.“ Er trägt sie. Zwei Stück. Übereinander.", ["„Die haben Sie auf.“", "„Die sind für nah und fern. Ich such die für mittel.“"], ["„Welche Farbe?“", "„Unsichtbar.“ Ihr sucht beide. Ihr findet sie nicht. Logisch."], ["„Nehmen Sie meine.“", "Du hast keine. Er setzt trotzdem deine Hand auf. Er sieht jetzt alles. Sagt er."]]);
+/* the emergency department: the ones asleep in the waiting hall, with their numbers */
+FOUND_TALKS.QE = [
+  ["„Bin ich jetzt dran?“ Er hält dir seinen Zettel hin. Nummer 312. Die Anzeige zeigt 000.", ["„Gleich.“", "„Das hat die Anzeige um 14 Uhr auch gesagt.“"], ["„Sie waren schon dran.“", "„Wann?“ – „Gestern.“ Er setzt sich wieder. Zufrieden. Irgendwie."], ["„Was haben Sie denn?“", "Er überlegt. „Hunger. Inzwischen.“"]],
+  ["„Ich warte seit vierzehn Stunden. Ich weiß gar nicht mehr, warum ich gekommen bin.“", ["„Dann geht es Ihnen besser?“", "„Nein. Jetzt hab ich Rücken. Vom Stuhl.“"], ["„Steht auf Ihrem Zettel.“", "Auf dem Zettel steht: „Wartezeit: ja.“ Ihr nickt beide."], ["„Gehen Sie nach Hause.“", "„Dann verliere ich meinen Platz.“ Er bleibt. Natürlich."]],
+  ["„Kann man hier irgendwo das Handy laden? Es ist bei zwei Prozent. Ich auch.“", ["„An der Anmeldung.“", "„Da sitzt keiner.“ Ihr schaut beide hin. Da sitzt jetzt doch jemand. Mit Haube."], ["„Sie sehen gut aus.“", "„Danke. Ich bin jetzt bei einem Prozent.“ Er sackt ein Stück zusammen."], ["„Ich auch.“", "Ihr teilt euch eine Steckdose. Es ist der schönste Moment der Nacht. Fast."]],
+  ["„Ich bin nur zur Begleitung hier. Seit drei Tagen. Wen begleite ich nochmal?“", ["„Das weiß ich nicht.“", "„Ich auch nicht. Aber er war nett.“"], ["„Fragen Sie an der Anmeldung.“", "„Da war ich. Die haben mir eine Nummer gegeben.“ 313. Jetzt ist er auch Patient."], ["„Begleiten Sie mich.“", "Er läuft hinter dir her. Dicht. Sehr dicht. Du bereust es sofort."]],
+  ["„Der Automat hat meine Münzen gegessen. Und meinen Arm.“ Er hat beide Arme.", ["„Sie haben doch beide.“", "„Jetzt ja. Er hat ihn wieder ausgespuckt.“"], ["„Ich ruf den Hausmeister.“", "„Der steckt auch drin.“ Ihr schaut zum Automaten. Er summt satt."], ["Einen Euro anbieten", "Er wirft ihn sofort in den Automaten. Es kommt nichts. Es kommt nie was."]],
+  ["„Ich hab mir den Zeh gestoßen. Vor drei Wochen. Heute hatte ich Zeit.“", ["„Und jetzt?“", "„Jetzt tut er nicht mehr weh. Aber ich hab ja jetzt gewartet.“"], ["„Zeigen Sie mal.“", "Er zieht den Socken aus. Es riecht nach drei Wochen. Und nach Wartehalle."], ["„Röntgen?“", "Er strahlt. „Endlich mal einer, der zuhört.“ Er wartet jetzt aufs Röntgen. Bis Ostern."]],
+  ["„Ist das hier die Notaufnahme? Ich will mich nur beschweren. Über die Wartezeit.“", ["„Ja.“", "„Gut. Dann warte ich mal.“ Er zieht eine Nummer. Zum Beschweren."], ["„Die Beschwerdestelle hat zu.“", "„Wann macht sie auf?“ – „Wenn Sie dran sind.“ Er hat verstanden."], ["„Ich auch.“", "Ihr beschwert euch gemeinsam. Bei der Wand. Die Wand nickt. Irgendwie."]],
+  ["„Mein Arm ist eingeschlafen. Der Rest von mir auch. Nur der Mund nicht.“", ["„Das merkt man.“", "„Danke!“ Er hat es als Kompliment verstanden."], ["„Schütteln Sie ihn.“", "Er schüttelt. Den Arm. Dich. Den Wasserspender. Jetzt sind alle wach. Leider."], ["„Wecken Sie den Rest.“", "„Den will ich nicht wecken. Der Rest ist schlecht gelaunt.“"]],
+  ["„Die Frau an der Anmeldung sagt, ich bin nicht dringend. Wie dringend muss man denn sein?“", ["„Dringender.“", "Er nickt. Er geht. Draußen läuft er gegen die Schiebetür. Absichtlich."], ["„Welche Frau?“", "„Die mit der Haube. Und der Kerze.“ Ihr seht beide zur Anmeldung. Sie lächelt."], ["„Sie sind sehr dringend.“", "Er strahlt. Endlich. Er setzt sich wieder in die Wartehalle. Dringend."]],
+  ["„Ich hab gegoogelt, was ich habe. Jetzt hab ich alles.“", ["„Was zum Beispiel?“", "Er liest vor. Es dauert. Lepra, Pest, Schwangerschaft. Er ist 74."], ["„Handy weg.“", "Er gibt dir das Handy. Es ist seit Stunden aus. Er hat trotzdem weitergelesen."], ["„Klingt ernst.“", "Er ist so glücklich wie nie. Er ruft seine Tochter an. Um vier."]],
+  ["„Wird das Warten hier eigentlich bezahlt?“", ["„Nein.“", "„Dann geh ich in die Gewerkschaft.“ Er zieht eine Nummer. Für die Gewerkschaft."], ["„Nur bei mir.“", "„Sie werden bezahlt?“ Er lacht. Laut. Lange. Es tut ein bisschen weh."], ["„In Punkten.“", "„Was für Punkte?“ – „Treuepunkte.“ Ab 1.000 gibt es einen Stuhl mit Lehne."]],
+  ["„Ich bin der Begleiter vom Begleiter. Der Patient ist schon zu Hause.“", ["„Und warum sind Sie noch hier?“", "„Wir haben doch schon so lange gewartet.“ Ein starkes Argument."], ["„Wollen Sie nicht auch heim?“", "„Hab ich ein Zuhause?“ Er überlegt lange. Zu lange."], ["„Dann sind Sie jetzt dran.“", "Er strahlt. Ihm fehlt nichts. Er will trotzdem untersucht werden. Gründlich."]],
+  ["„Nummer 666 ist aufgerufen worden. Ich hab die 666. Ich trau mich nicht.“", ["„Gehen Sie ruhig.“", "„Gehen SIE doch.“ Er drückt dir den Zettel in die Hand. Er ist warm. Sehr warm."], ["„Tauschen wir.“", "Du hast jetzt die 666. Die Anzeige springt um. Auf deine Nummer. Na toll."], ["„Das ist nur eine Zahl.“", "„Sagen Sie das der Zahl.“ Die Anzeige flackert. Ihr geht beide einen Schritt zurück."]],
+  ["„Herr Doktor, schlafe ich?“ Seine Augen sind offen. Rot. Sehr offen.", ["„Ja.“", "„Gut. Dann muss ich nicht warten.“ Er wartet trotzdem. Im Schlaf. Er ist sehr geübt."], ["„Nein.“", "„Schade.“ Er schließt die Augen. Sie leuchten durch die Lider."], ["„Bin ich wach?“", "Er mustert dich lange. „Eher nicht.“ Das Ehrlichste, was dir heute jemand gesagt hat."]]];
+FOUND_TALKS.Z.push(
+  ["„Ich wollte nur wissen, ob ich wirklich krank bin. Oder nur müde. Oder beides.“", ["„Müde.“", "„Und dafür hab ich neun Stunden gewartet?“ Er ist empört. Und müde."], ["„Krank.“", "Er strahlt. Endlich bestätigt. Er geht. Morgen kommt er wieder. Mit Nachweis."], ["„Wie ich.“", "„Sie sehen schlimmer aus.“ Er hat recht. Er bietet dir seinen Stuhl an."]],
+  ["„Meine Krankenkasse sagt, ich soll mal ein Röntgen machen. Einfach so. Zur Sicherheit.“", ["„Von was?“", "„Das wollte ich Sie fragen.“"], ["„Wir röntgen nicht einfach so.“", "„Dann eben kompliziert. Ich hab Zeit.“"], ["„Dann vom Kopf.“", "„Warum vom Kopf?“ – „Zur Sicherheit.“ Er nickt. Das leuchtet ihm ein."]],
+  ["„Mein Pflaster ist ab. Können Sie ein neues draufmachen? Auf die Stelle, wo nichts ist?“", ["„Da ist doch nichts.“", "„Eben. Damit das so bleibt.“"], ["Pflaster draufkleben", "Er ist begeistert. Er will noch eins. Für die andere Stelle, wo auch nichts ist."], ["„Eins mit Motiv?“", "„Dinosaurier!“ Es gibt keine. Die Nacht wird nicht besser."]],
+  ["„Mein Hausarzt hat gesagt, ich soll in die Notaufnahme. Weil er Feierabend hat.“", ["„Was fehlt Ihnen?“", "„Ein Hausarzt mit längeren Öffnungszeiten.“"], ["„Und jetzt?“", "„Jetzt hab ich auch Feierabend. Und warte.“ Er lehnt sich zurück."], ["„Ich hab keinen Feierabend.“", "„Das sieht man.“ Er klopft dir mitleidig auf die Schulter."]],
+  ["„Ist das normal, dass hier alle rote Augen haben?“ Seine sind auch rot.", ["„Das ist die Beleuchtung.“", "„Welche Beleuchtung?“ Es ist dunkel. Da hat er recht."], ["„Ihre auch.“", "Er holt einen Taschenspiegel raus. Er schaut rein. Er schreit nicht. Er seufzt. „Na gut.“"], ["„Das ist die Müdigkeit.“", "„Ah.“ Er mustert dich. „Dann haben Sie die schlimmsten.“"]]);
+FOUND_TALKS.N.push(
+  ["„Da sind Sie ja. Zimmer 3 will ein Schlafmittel. Zimmer 4 will, dass Zimmer 3 keins kriegt.“", ["„Beide kriegen eins.“", "„Zimmer 5 fragt, ob es auch eins gibt.“ Eine Kettenreaktion."], ["„Was will Zimmer 4?“", "„Dass Zimmer 3 nicht mehr schnarcht.“ Der Kreis schließt sich."], ["„Ich war nie hier.“", "Sie schreibt es auf. „Arzt war nie hier. 03:12.“ Mit Unterschrift."]],
+  ["„Haben Sie den Kaffee getrunken? Der war für die Übergabe. Von gestern.“", ["„Nein.“", "„Dann war es Hildegard.“ Sie bekreuzigt sich. Mit der Kanne."], ["„Ja. Sorry.“", "„Dann sind Sie jetzt drin.“ – „Wo drin?“ Sie antwortet nicht."], ["„Welcher Kaffee?“", "„Genau.“ Sie nickt langsam. „Welcher Kaffee.“"]],
+  ["„Unterschreiben Sie das mal. Nur eine Formalität. Für Bett 9.“", ["Lesen", "„Hiermit bestätigt der Arzt, dass er bis 07:30 im Haus bleibt.“ Du legst den Stift langsam weg."], ["Blind unterschreiben", "Du hast gerade den Dienst am Samstag übernommen. Und Sonntag. Glückwunsch."], ["„Was hat Bett 9?“", "„Bett 9 ist leer.“ – „Seit wann?“ – „Seit Sie da sind.“"]],
+  ["„Bett 12 fragt nach Ihnen. Mit Namen. Den hat ihm niemand gesagt.“", ["„Was will er?“", "„Er sagt, Sie wissen es.“ Du weißt es nicht. Hoffst du."], ["„Ich geh gleich hin.“", "„Lieber nicht.“ Sie hält dich am Ärmel fest. Kurz. Fest."], ["„Wir haben kein Bett 12.“", "„Eben.“ Sie schaut auf die Uhr. „Er klingelt trotzdem.“"]],
+  ["„22 Jahre Nachtdienst. Ich hab alles gesehen. Fast alles. Das da drüben noch nicht.“", ["„Was da drüben?“", "Sie zeigt in den Flur. Ihr schaut beide hin. Es schaut zurück."], ["„Ich auch nicht.“", "„Dann sind wir schon zwei.“ Sie gibt dir einen Keks. Für die Nerven."], ["„Wollen wir tauschen?“", "„Mit Ihnen? Nein danke. Ich hab nur zwölf Stunden.“"]]);
+/* Schwester Hildegard has her own stories (she used to borrow the patients') */
+FOUND_TALKS.J = [
+  ["Eine Kerze. Eine Haube. Ein Klemmbrett. „Sie haben die Kurven nicht abgezeichnet. Seit 1978 nicht.“", ["„Ich bin erst seit drei Jahren hier.“", "„Das sagen alle.“ Sie blättert um. Dein Name steht schon auf der nächsten Seite."], ["„Ich zeichne jetzt ab.“", "Sie reicht dir einen Füller. Er schreibt rot. Er schreibt von allein."], ["„Wer sind Sie?“", "„Die Nachtwache.“ Sie lächelt. „Immer noch.“"]],
+  ["„Sie laufen auf meinem Flur.“ Die Stimme kommt nicht aus ihrem Mund.", ["„Entschuldigung.“", "„Schon gut. Sie bleiben ja jetzt.“ Das war keine Frage."], ["„Der Flur gehört allen.“", "Sie lacht. Es klingt wie eine Tür, die seit 1978 nicht geölt wurde."], ["Wegsehen", "Ein Fehler. Als du wieder hinsiehst, steht sie näher."]],
+  ["„Der Arzt von 1983 war auch so nett. Er ist noch hier. Im Keller. Er zeichnet ab.“", ["„Dr. Ewig?“", "„Sie kennen ihn!“ Sie freut sich. Das ist schlimmer als jede Drohung."], ["„Ich muss los.“", "„Alle müssen los.“ Sie notiert die Uhrzeit. Auf deinem Unterarm. Mit Kerzenwachs."], ["„Wie geht es ihm?“", "„40 Jahre Überstunden.“ Sie streicht über deinen Kittel. „Sie schaffen mehr.“"]],
+  ["„Haben Sie Bett 7 gesehen? Bett 7 hat Sie gesehen.“", ["„Wir haben kein Bett 7.“", "„Jetzt schon.“ Irgendwo rollt ein Bett. Es quietscht deinen Namen."], ["„Ich seh nach.“", "„Nein.“ Ihre Hand ist kalt. „Das macht Bett 7 selbst.“"], ["„Bett 7 soll schlafen.“", "Sie bläst die Kerze aus. Eine Sekunde ist alles dunkel. Dann wieder nicht."]],
+  ["„Übergabe ist um 07:30. Ich hab seit 1978 keine Übergabe gehabt.“", ["„Sie dürfen gehen.“", "Sie bleibt stehen. Lange. „Wohin?“ Darauf hast du keine Antwort."], ["„Ich übergebe an Sie.“", "Eine Träne aus Wachs läuft ihr über die Wange. „Endlich.“"], ["„Übergaben sind überbewertet.“", "„Sagen Sie das dem Frühdienst.“ Der Frühdienst kommt nie. Behauptet sie."]],
+  ["„Psst. Die Patienten schlafen.“ Hinter ihr stehen sieben. Alle wach. Alle mit roten Augen.", ["„Die sind wach.“", "„Nicht, wenn ich es sage.“ Sie hebt die Kerze. Alle schließen gleichzeitig die Augen."], ["Flüstern", "„Gute Nacht“, flüsterst du. Sieben Stimmen flüstern es zurück. Und eine achte."], ["Rückwärts gehen", "Gute Idee. Du stößt gegen etwas. Ein Wäschewagen. Glaubst du."]]];
+FOUND_TALKS.F.push(
+  ["„Wir wollten nur Bescheid sagen: Oma ist jetzt auch da. Ihr fehlt nichts. Sie wollte nur mal gucken.“", ["„Wo ist Oma?“", "Alle zeigen in verschiedene Richtungen. Oma ist überall. Das beunruhigt nur dich."], ["„Die Besuchszeit ist vorbei.“", "„Wir sind ja keine Besucher. Wir sind Angehörige.“ Ein feiner Unterschied. Sagen sie."], ["„Schön, dass Sie da sind.“", "Sie bleiben bis zum Frühdienst. Sie haben Brote dabei. Für alle. Außer dich."]],
+  ["„Dirk filmt das nur für die Familie. Und für YouTube. Gucken Sie mal kompetent.“", ["Kompetent gucken", "Dirk zoomt auf deine Augenringe. „Das wird viral.“"], ["„Bitte nicht filmen.“", "„Ist nur für die Familie.“ Die Familie hat 41.000 Abonnenten."], ["In die Kamera winken", "Dirk winkt zurück. Seine Augen leuchten rot. Nur im Display. Hoffentlich."]]);
+FOUND_TALKS.C.push(
+  ["„Sie hier? Um diese Zeit? Das wird Ihnen hoch angerechnet. Von niemandem.“", ["„Danke?“", "„Das war kein Lob. Das war eine Bestandsaufnahme.“"], ["„Ich hab Dienst.“", "„Eben. Deshalb wundert es mich, dass Sie hier stehen und nicht arbeiten.“"], ["„Und Sie?“", "„Ich bin nur kurz da. Seit gestern früh.“ Er lächelt. Er sieht nicht gut aus."]],
+  ["„Ich habe die Wartezeiten gesehen. Ich habe eine Idee: Wir nennen sie ab sofort ‚Verweildauer‘.“", ["„Genial.“", "„Ich weiß.“ Er schreibt es auf. Auf deinen Kittel. Mit Edding."], ["„Ändert das was?“", "„Für die Statistik alles.“ Für die Wartenden nichts. Sie verweilen."], ["„Und die Patienten?“", "„Die verweilen dann. Gern.“ Er geht zufrieden. Er hat heute viel geschafft."]]);
+FOUND_TALKS.g.push(
+  ["„Ich hab deinen Spind aufgemacht. Da war ein Butterbrot drin. Ich hab es aufbewahrt. Für 2045.“", ["„Danke.“", "„Gern. Ich bewahre alles auf. Dich auch, wenn du willst.“"], ["„Das war mein Abendessen.“", "„Abendessen.“ Er sagt das Wort, als hätte er es sehr lange nicht gehört."], ["„Behalt es.“", "Er weint ein bisschen. Vor Rührung. Oder wegen der Zwiebeln."]],
+  ["„Weißt du, wie spät es ist? Meine Uhr steht seit 2009 auf 16:59.“", ["„Gleich Feierabend.“", "Er lacht. Es hallt. Es hört nicht auf zu hallen."], ["„Kurz nach drei.“", "„Morgens? Oder 2009?“ Du schaust auf deine Uhr. Sie zeigt 16:59."], ["„Zeit ist relativ.“", "„Nicht im Dienstplan.“ Er tippt auf ein Blatt. Dein Name. In jeder Zeile."]],
+  ["„Ich war mal wie du. Jung. Motiviert. Mit Kaffee.“", ["„Und dann?“", "„Dann kam noch ein Dienst.“ Er seufzt. Die Wand seufzt mit."], ["„Was ist passiert?“", "„Ich hab ‚Ja‘ gesagt. Einmal zu oft.“ Merk dir das."], ["„Mein Kaffee ist alle.“", "„Dann geht es schon los.“ Er legt dir eine Hand auf die Schulter. Durch dich durch."]]);
+const FOUND_MSG = [["Gefunden. Versteck dich. Sie vergessen schnell. Du nicht.", "Gefunden. Atme. Dann lauf.", "Eins von drei. Sie lassen dich gehen. Diesmal.", "Gefunden. Jetzt kennen sie dein Gesicht. Weg hier."],
+  ["Noch einmal gefunden, und die Nacht ist vorbei.", "Zwei von drei. Beim nächsten Mal bleibst du. Für immer.", "Noch einer. Dann gehörst du zu ihnen."]];
 function foundTalk(e) {
-  const t = TYPES[e.type], pool = FOUND_TALKS[e.type] || FOUND_TALKS[e.type === "O" ? "C" : "Q"], [text, ...ans] = pick(pool);
+  const t = TYPES[e.type], key = e.type === "Q" && nightER() ? "QE" : FOUND_TALKS[e.type] ? e.type : e.type === "O" ? "C" : "Q", [text, ...ans] = bagPick("talk-" + key, FOUND_TALKS[key]);
   openDialog({ sp: e.person.sp, av: t.av, color: t.color, name: e.name, role: (t.role || t.label) + " · hat dich gefunden", text,
     options: ans.map(([label, reply]) => opt(label, () => say(reply))), onClose: () => { player.inv = 4; } });
 }
@@ -1089,27 +1236,26 @@ function nightCaught(e) {
   flash("zap"); sfx.stinger(); sfx.hit(); noise(0, .45, 1400, .7, .22); tone(70, 0, .6, "sawtooth", .08, 40);
   if (navigator.vibrate) try { navigator.vibrate([90, 40, 180]); } catch (_) {}
   const sc = document.createElement("div"); sc.className = "jumpscare"; const url = portraitFor(e.person.sp);
-  sc.innerHTML = `${url ? `<img src="${url}" alt="">` : `<span class="js-emo">${t.av}</span>`}<b>GEFUNDEN ${n}/3</b><small>${esc(e.name)}: „${esc(pick(t.barks))}“</small>`;
+  sc.innerHTML = `${url ? `<img src="${url}" alt="">` : `<span class="js-emo">${t.av}</span>`}<b>GEFUNDEN ${n}/3</b><small>${esc(e.name)}: „${esc(e.type === "Q" && nightER() && t.barksER ? bagPick("bark-QE", t.barksER) : bagPick("bark-" + e.type, t.barks))}“</small>`;
   document.body.appendChild(sc); setTimeout(() => sc.remove(), 1500);
   foundFlash(n);
   player.inv = 4; e.stun = 6; e.aw = 0; e.state = "idle"; e.hunter = false;
   { const [x, y] = farthestTile(); e.x = x + .5; e.y = y + .5; e.tx = x; e.ty = y; } // they shuffle off somewhere else
   if (n >= 3) { mode = "dying"; clearInputs(); setTimeout(() => showGameOver(), 1500); }
   else setTimeout(() => { if (run && run.mode === "night" && mode === "play") foundTalk(e); }, 1550); // and now they tell you why they were looking for you
-  if (n < 3) setMsg(n === 2 ? "Noch einmal gefunden, und die Nacht ist vorbei." : "Gefunden. Versteck dich. Sie vergessen schnell. Du nicht.", 4, true);
+  if (n < 3) setMsg(pick(FOUND_MSG[n - 1]), 4, true);
   updateHud();
 }
 function nightHorror() {
-  const opts = ["phone", "steps", "steps", "whisper", "pa"]; if (nightER()) opts.push("er", "er"); const far = level.doors.filter(d => d.open && Math.hypot(d.x - player.x, d.y - player.y) > 3 && !level.enemies.some(e => Math.floor(e.x) === d.x && Math.floor(e.y) === d.y));
+  const opts = ["phone", "steps", "steps", "whisper"]; if (nightER()) opts.push("er", "er"); const far = level.doors.filter(d => d.open && Math.hypot(d.x - player.x, d.y - player.y) > 3 && !level.enemies.some(e => Math.floor(e.x) === d.x && Math.floor(e.y) === d.y));
   if (far.length) opts.push("slam", "slam");
   const k = pick(opts);
   if (k === "er") { const v = pick([
-      ["pa", "„Nummer 312, bitte.“ (Nummer 312 steht hinter dir. Glaubst du.)"], ["door", "Die Schiebetür geht auf. Kalte Luft. Niemand kommt herein. Sie geht nicht wieder zu."],
+      ["door", "Die Schiebetür geht auf. Kalte Luft. Niemand kommt herein. Sie geht nicht wieder zu."],
       ["step", "Ein Rollstuhl rollt allein durch den Flur. Er bremst vor dir. Er wartet."], ["ring", "Das rote Telefon im Schockraum klingelt. Es ist seit 2016 nicht angeschlossen."],
-      ["pa", "„Der Fahrer des Rettungswagens wird gebeten, seinen Patienten wieder mitzunehmen.“"], ["whisper", "Alle Wartenden drehen gleichzeitig den Kopf. Zu dir."]]);
-    if (v[0] === "pa") { if (paReady()) { sfx.pa(); paBanner(v[1]); } else setMsg("Die Wartenummer-Anzeige springt auf 000. Niemand steht auf. Noch nicht.", 4, true); return; } else if (v[0] === "door") { noise(0, 1.2, 500, .8, .05); tone(180, 0, 1.1, "sine", .02, 140); } else if (v[0] === "step") { for (let i = 0; i < 5; i++) setTimeout(() => noise(0, .08, 900, 3, .03), i * 300); } else if (v[0] === "ring") sfx.ring(); else sfx.whisper();
+      ["whisper", "Alle Wartenden drehen gleichzeitig den Kopf. Zu dir."], ["whisper", "Die Wartenummer-Anzeige springt auf 000. Niemand steht auf. Noch nicht."]]);
+    if (v[0] === "door") { noise(0, 1.2, 500, .8, .05); tone(180, 0, 1.1, "sine", .02, 140); } else if (v[0] === "step") { for (let i = 0; i < 5; i++) setTimeout(() => noise(0, .08, 900, 3, .03), i * 300); } else if (v[0] === "ring") sfx.ring(); else sfx.whisper();
     setMsg(v[1], 4.5, true); }
-  else if (k === "pa") { if (!paReady()) { sfx.whisper(); setMsg("… hat da jemand deinen Namen geflüstert?", 3.5, true); return; } sfx.pa(); paBanner(pick(NIGHT_PA)); }
   else if (k === "phone") { sfx.ring(); setMsg("Irgendwo klingelt ein Telefon. In einem leeren Zimmer.", 3.5, true); }
   else if (k === "steps") { for (let i = 0; i < 4; i++) setTimeout(() => sfx.step(), i * 420); setMsg("Schritte. Hinter dir. Du drehst dich um. Nichts.", 3.5, true); }
   else if (k === "whisper") { sfx.whisper(); blackout = Math.max(blackout, 1.2); setMsg("… hat da jemand deinen Namen geflüstert?", 3.5, true); }
@@ -1148,9 +1294,11 @@ function updateNight(dt) {
   if (run.minutes >= NIGHT_END) { if (onSafeTile()) { nightWin(); return; } if ((run.handT = (run.handT || 0) - dt) <= 0) { run.handT = 5; setMsg(`07:30! Die Ablösung ist da. Ab ${nightSafeTo()} zur Übergabe!`, 4, true); sfx.beep(); } }
   if (h !== run.hour && h < NIGHT_HOURS.length) { run.hour = h; nightHour(h); }
   if (run.reaCool > 0) run.reaCool -= dt;
-  if (run.task) { if (run.minutes > run.task.deadline) failTask(); }
+  if (run.task) { if (run.minutes > run.task.deadline && !(player.channel && player.channel.task)) failTask(); } // whoever is already at the bedside gets to finish
   else if (!(run.rea && !run.rea.done)) { if (run.reaSureH != null && reaDue() && !(run.reaCool > 0)) run.taskT = Math.min(run.taskT, 6); /* the night's resuscitation is due: soon */ run.taskT -= dt * 1.25; if (run.taskT <= 0) newTask(); } // nothing new while you resuscitate
   run.horrorT -= dt; if (run.horrorT <= 0) { run.horrorT = 34 + Math.random() * 30; nightHorror(); }
+  if ((run.paT = (run.paT ?? 45 + Math.random() * 15) - dt) <= 0 && paReady() && toastT <= 0) { run.paT = 70 + Math.random() * 35; nightPA(); } // the loudspeaker: four or five times a night, and it always means something
+  if (run.paHuntT > 0) run.paHuntT -= dt; if (run.paFreezeT > 0) run.paFreezeT -= dt;
   // your own heartbeat: faster the closer something is that has noticed you; sleepwalkers groan nearby
   // (the heartbeat lives in music.js now, for all modes)
   if (Math.random() < dt * .1) { const z = level.enemies.find(e => e.type === "Q" && !e.gone && Math.hypot(e.x - player.x, e.y - player.y) < 7); if (z) { tone(90 + Math.random() * 30, 0, .9, "sawtooth", .018, 60); noise(0, .8, 300, 2, .03); } }
@@ -1224,6 +1372,8 @@ function updateBuffs() {
   if (player.coffee > 0) B.push(["☕", "Koffein: keine Ermüdung", player.coffee, player.coffee / 20, "coffee"]);
   if (player.airplane > 0) B.push(["✈️", "Keine Anrufe", player.airplane, player.airplane / 60, null]);
   if (lure && lure.t > 0) B.push(["📢", "Alle sind abgelenkt", lure.t, Math.min(1, lure.t / 12), null]);
+  if (run.mode === "night" && run.paHuntT > 0) B.push(["📢", "Sie kommen zu der Stelle, wo du warst", run.paHuntT, run.paHuntT / 18, null]);
+  if (run.mode === "night" && run.paFreezeT > 0) B.push(["😴", "Alle Patienten stehen still", run.paFreezeT, run.paFreezeT / 12, null]);
   if (nerdLure && nerdLure.t > 0) B.push(["📕", "Nerds lesen", nerdLure.t, Math.min(1, nerdLure.t / 16), null]);
   if (level.fireT > 0) B.push(["🔥", "Feueralarm: Flure leer", level.fireT, level.fireT / 20, null]);
   if (player.inv > 0 && mode === "play" && player.inv < 5) B.push(["😌", "Atempause", player.inv, player.inv / 5, null]);

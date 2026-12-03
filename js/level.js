@@ -237,8 +237,9 @@ function buildLevel(idx) {
     if (solidMove(grid[y][x]) && grid[y][x] !== "U") continue;
     const theta = Math.atan2(-dx, -dy);
     const cx = (x + .5) * S + dx * (S / 2 - .02), cz = (y + .5) * S + dy * (S / 2 - .02);
-    const ghost = ghostFace(x, y, dx, dy); // a door goes here later: roll the dice as always, hang nothing
-    const place = (obj, yPos, inset = 0, along = 0) => { if (ghost) return obj; obj.position.set(cx - dx * inset + (dy !== 0 ? along : 0), yPos, cz - dy * inset + (dx !== 0 ? along : 0)); obj.rotation.y = theta; group.add(obj); return obj; };
+    const ghost = ghostFace(x, y, dx, dy) || (L.mirrors || []).some(m => m[0] === x && m[1] === y && m[2] === dx && m[3] === dy); // a door (or a mirror) goes here later: roll the dice as always, hang nothing
+    if (ghost) faceUse(lv, x, y, dx, dy);
+    const place = (obj, yPos, inset = 0, along = 0) => { if (ghost) return obj; faceUse(lv, x, y, dx, dy); obj.position.set(cx - dx * inset + (dy !== 0 ? along : 0), yPos, cz - dy * inset + (dx !== 0 ? along : 0)); obj.rotation.y = theta; group.add(obj); return obj; };
     const planeM = (map, w, h, yy, inset = 0, transparent, along = 0) => { const mat = transparent ? new THREE.MeshStandardMaterial({ roughness: .8, map, transparent: true }) : lambert(0xffffff, map); if (transparent) lv.perMat.push(mat); const m = new THREE.Mesh(GEO.plane, mat); m.scale.set(w, h, 1); m.userData.face = [x, y, dx, dy, w, h, yy]; return place(m, yy, inset, along); };
     const v = r();
     if (isBorder(x + dx, y + dy) && v < .22 && env.storm !== undefined && theme !== "radio") {
@@ -322,7 +323,7 @@ function buildLevel(idx) {
   }
   // waiting room chairs in the emergency department
   if (theme === "er") {
-    group.add(at(sprite(textTex(["WARTEZEIT AKTUELL", "9 Std. 40 Min.", "(Tendenz: ja)"], "#111", "#ff5a3a", 512, 200, 54), 2.6, 1.0), 18 * S, 2.45, 1.3 * S));
+    group.add(at(sprite(textTex(["WARTEZEIT AKTUELL", "9 Std. 40 Min.", "(Tendenz: ja)"], "#111", "#ff5a3a", 512, 200, 54), 2.6, 1.0), 18 * S, 2.45, 1.3 * S)); faceUse(lv, 17, 1, 0, -1); faceUse(lv, 18, 1, 0, -1);
     group.add(at(sprite(labelTex("TRIAGE · ANMELDUNG", "#c0322a", "#fff"), 2.2, .36), 26.9 * S, 2.7, 4.5 * S));
     group.add(at(sprite(labelTex("BEHANDLUNG 1–5", "#2b7bb9", "#fff"), 2, .32), 8 * S, 2.75, 8.5 * S));
     group.add(at(sprite(labelTex("SCHOCKRAUM", "#c0322a", "#fff"), 1.7, .3), 20.5 * S, 2.75, 8.6 * S));

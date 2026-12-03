@@ -9,7 +9,7 @@ const CREEPY_ANNOUNCE = [
   "Wer im Keller Schritte hört: Das ist der Personalrat. Er tagt seit 2011. Bitte nicht stören.",
   "Das Controlling hat die Hausgeister auf 0,5 Vollkräfte reduziert. Sie arbeiten jetzt doppelt so hart.",
   "In Aufzug 3 sitzt wieder jemand. Bitte nicht grüßen. Er grüßt zurück.",
-  "Schwester Hildegard sucht noch Vertretung für heute Nacht. Sie hat Sie bereits gesehen.",
+  "Schwester Hildegard hat den Dienstplan für heute Nacht geschrieben. Mit Kerzenwachs. Ihr Name steht drauf. Ihrer auch. Mit einem Kreuz dahinter.",
   "Die Uhren im Treppenhaus zeigen 03:33. Das ist kein Defekt. Bitte beeilen Sie sich.",
   "Liebe Mitarbeitende: Der Spiegel im Personal-WC zeigt ab sofort nur noch Kolleginnen und Kollegen im Dienst. Bitte nicht erschrecken.",
   "Die Station 5B bittet um Rückgabe des Rollstuhls Nr. 7. Er ist allein losgefahren. Schon wieder.",
