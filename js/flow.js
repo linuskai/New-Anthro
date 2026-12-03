@@ -36,13 +36,28 @@ function storyNext() {
   if (ui) { sfx.ring(); }
   if (story.i === story.lines.length - 1) { sfx.tick(); setTimeout(() => sfx.ding(), 500); }
 }
+/* after the intro: once more, big and clear, the advice to turn the phone. Gone when you turn it or tap on. */
+function landNudge(next) {
+  const portrait = innerWidth < innerHeight && !document.body.classList.contains("land");
+  if (!portrait || !matchMedia("(pointer: coarse)").matches) { next(); return; }
+  const prev = mode; mode = "landhint"; clearInputs(); window.__landHint = true;
+  const d = document.createElement("div"); d.id = "landNudge";
+  d.innerHTML = `<div class="ln-card"><div class="ln-phone">📱</div><b>Dreh dein Handy quer</b><p>Im Querformat siehst du viel mehr vom Flur, die Steuerung liegt besser in der Hand, und niemand schleicht sich so leicht von der Seite an.</p><button type="button">Weiter im Hochformat</button></div>`;
+  document.body.appendChild(d);
+  let done = false;
+  const finish = () => { if (done) return; done = true; clearInterval(iv); d.classList.add("out"); setTimeout(() => d.remove(), 350); if (mode === "landhint") mode = prev; next(); };
+  const iv = setInterval(() => { if (innerWidth > innerHeight) { clearInterval(iv); setTimeout(finish, 450); } }, 250); // turned: on we go, no tap needed
+  d.querySelector("button").addEventListener("click", finish);
+}
 function endStory() {
   if (!story) return;
   story = null; $("story").hidden = true; storyPhone(null); $("storyCount").hidden = true; document.body.classList.remove("cine");
   player.yaw = level.startYaw; player.pitch = 0;
-  if (run.mode === "night") { mode = "play"; blackout = 0; updateHud(); hudIntro(); let seenN = false; try { seenN = !!localStorage.getItem("hospital-escape-tour-night"); } catch (e) {} if (!seenN) { setTimeout(() => { if (mode === "play") startTour(TOUR_NIGHT); }, 700); return; } const h = $("hint"); h.textContent = `Regel 1: nicht gefunden werden · Regel 2: niemand stirbt (🚨 sofort hin) · ${nightSafe()} ist sicher`; h.hidden = false; setTimeout(() => { h.hidden = true; }, 9000); return; }
-  if (run.quick) { beginMission(); return; } // played before: the fly-in says it all
-  showBrief(false);
+  landNudge(() => {
+    if (run.mode === "night") { mode = "play"; blackout = 0; updateHud(); hudIntro(); let seenN = false; try { seenN = !!localStorage.getItem("hospital-escape-tour-night"); } catch (e) {} if (!seenN) { setTimeout(() => { if (mode === "play") startTour(TOUR_NIGHT); }, 700); return; } const h = $("hint"); h.textContent = `Regel 1: nicht gefunden werden · Regel 2: niemand stirbt (🚨 sofort hin) · ${nightSafe()} ist sicher`; h.hidden = false; setTimeout(() => { h.hidden = true; }, 9000); return; }
+    if (run.quick) { beginMission(); return; } // played before: the fly-in says it all
+    showBrief(false);
+  });
 }
 $("btnStoryNext").addEventListener("click", () => { if (mode === "outro") { if (outro && outro.shown < outro.full.length) { outro.shown = outro.full.length; $("storyText").textContent = outro.full; } else endOutro(); } else storyNext(); });
 $("btnSkip").addEventListener("click", endStory);

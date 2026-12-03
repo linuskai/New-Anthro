@@ -43,10 +43,9 @@ details.devs { margin: 10px 0; } details.devs summary { cursor: pointer; font-we
 <main>
   <section class="login" id="login">
     <b>Anmelden</b>
-    <span class="msg">Mit deiner E-Mail: Code anfordern, Code eingeben. Bist du im Spiel auf diesem Gerät angemeldet, geht es sofort.</span>
+    <span class="msg">Nur für den Betreiber des Spiels. Mit der Admin-E-Mail: Code anfordern, Code eingeben.</span>
     <div class="row"><input id="email" type="email" placeholder="E-Mail" autocomplete="email"><button id="btnSend">Code senden</button></div>
     <div class="row"><input id="code" inputmode="numeric" placeholder="Code aus der E-Mail" autocomplete="one-time-code"><button id="btnVerify" class="pri">Anmelden</button></div>
-    <div class="row" style="display:none"><input id="key" type="password" placeholder="Admin-Schlüssel" autocomplete="off"><button id="btnKey" class="pri">Öffnen</button></div>
     <span class="msg" id="msg"></span>
   </section>
   <section id="dash" hidden></section>
@@ -55,9 +54,19 @@ details.devs { margin: 10px 0; } details.devs summary { cursor: pointer; font-we
 const SB = { url: "https://fmgkjtvohxczcexsvrlz.supabase.co", key: "sb_publishable_nY_jMQ22Xx37IrbnYBXSaA_ccsHkjOc" };
 const $ = id => document.getElementById(id), esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const ls = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }, del: k => { try { localStorage.removeItem(k); } catch (e) {} } };
-let sess = ls.get("he-admin-auth"), akey = ls.get("he-admin-key");
-// signed in inside the game on this device? Then that login counts here too (same address, same browser)
-if (!sess) { const g = ls.get("hospital-escape-auth"); if (g && g.access_token) sess = { token: g.access_token, refresh: g.refresh_token, exp: g.expires_at || 0, email: g.email || "" }; }
+/* Only the owner's address gets in. The address is not written here, only a checksum of it. The real lock is in the database:
+   every admin function checks the signed login against the owner's confirmed account and refuses everyone else. */
+const OWNER_HASH = "3e5e0fe8";
+const hashMail = m => { let h = 2166136261; for (const c of String(m || "").trim().toLowerCase()) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16); };
+const isOwnerMail = m => !!m && hashMail(m) === OWNER_HASH;
+const tokenMail = t => { try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).email || ""; } catch (e) { return ""; } };
+const NO_ACCESS = "Kein Admin-Zugang. Nur der Betreiber des Spiels kann diese Seite öffnen.";
+ls.del("he-admin-key");
+let sess = ls.get("he-admin-auth");
+// signed in inside the game on this device with the owner's address? Then that login counts here too
+if (!sess) { const g = ls.get("hospital-escape-auth"); if (g && g.access_token) sess = { token: g.access_token, refresh: g.refresh_token, exp: g.expires_at || 0, email: tokenMail(g.access_token) || g.email || "" }; }
+// any other account is dropped here before anything is asked of the server
+function dropForeign() { if (sess && !isOwnerMail(tokenMail(sess.token) || sess.email)) { sess = null; ls.del("he-admin-auth"); $("msg").textContent = NO_ACCESS; return true; } return false; }
 async function authCall(path, body, bearer) {
   const r = await fetch(`${SB.url}/auth/v1/${path}`, { method: "POST", headers: { apikey: SB.key, "Content-Type": "application/json", ...(bearer ? { Authorization: "Bearer " + bearer } : {}) }, body: JSON.stringify(body || {}) });
   const t = await r.text(), j = t ? JSON.parse(t) : {}; if (!r.ok) throw new Error(j.msg || j.error_description || j.message || r.status); return j;
@@ -71,24 +80,24 @@ async function rpc(fn, args) {
   const b = await bearer(), r = await fetch(`${SB.url}/rest/v1/rpc/${fn}`, { method: "POST", headers: { apikey: SB.key, "Content-Type": "application/json", ...(b ? { Authorization: "Bearer " + b } : {}) }, body: JSON.stringify(args) });
   if (!r.ok) throw new Error((await r.text()).slice(0, 200)); const t = await r.text(); return t ? JSON.parse(t) : null;
 }
-const withKey = a => akey ? { ...a, p_key: akey } : a;
-$("btnSend").onclick = async () => { try { await authCall("otp?redirect_to=" + encodeURIComponent(location.href.split("#")[0]), { email: $("email").value.trim(), create_user: false }); $("msg").textContent = "Code bzw. Link ist unterwegs."; } catch (e) { $("msg").textContent = "Fehler: " + e.message; } };
-$("btnVerify").onclick = async () => { try { const s = await authCall("verify", { type: "email", email: $("email").value.trim(), token: $("code").value.trim() }); sess = { token: s.access_token, refresh: s.refresh_token, exp: Date.now() + s.expires_in * 1000, email: s.user && s.user.email }; ls.set("he-admin-auth", sess); load(); } catch (e) { $("msg").textContent = "Code falsch oder abgelaufen."; } };
-$("btnKey").onclick = () => { akey = $("key").value.trim(); ls.set("he-admin-key", akey); load(); };
-$("btnLogout").onclick = () => { sess = null; akey = null; ls.del("he-admin-auth"); ls.del("he-admin-key"); location.reload(); };
+$("btnSend").onclick = async () => { if (!isOwnerMail($("email").value)) { $("msg").textContent = NO_ACCESS; return; } try { await authCall("otp?redirect_to=" + encodeURIComponent(location.href.split("#")[0]), { email: $("email").value.trim(), create_user: false }); $("msg").textContent = "Code bzw. Link ist unterwegs."; } catch (e) { $("msg").textContent = "Fehler: " + e.message; } };
+$("btnVerify").onclick = async () => { if (!isOwnerMail($("email").value)) { $("msg").textContent = NO_ACCESS; return; } try { const s = await authCall("verify", { type: "email", email: $("email").value.trim(), token: $("code").value.trim() }); sess = { token: s.access_token, refresh: s.refresh_token, exp: Date.now() + s.expires_in * 1000, email: s.user && s.user.email }; ls.set("he-admin-auth", sess); if (!dropForeign()) load(); } catch (e) { $("msg").textContent = "Code falsch oder abgelaufen."; } };
+$("btnLogout").onclick = () => { sess = null; ls.del("he-admin-auth"); location.reload(); };
 $("btnReload").onclick = () => load();
-if (/access_token=/.test(location.hash)) { const h = new URLSearchParams(location.hash.slice(1)); sess = { token: h.get("access_token"), refresh: h.get("refresh_token"), exp: Date.now() + (+h.get("expires_in") || 3600) * 1000, email: "" }; ls.set("he-admin-auth", sess); history.replaceState(null, "", location.pathname); }
+if (/access_token=/.test(location.hash)) { const h = new URLSearchParams(location.hash.slice(1)); sess = { token: h.get("access_token"), refresh: h.get("refresh_token"), exp: Date.now() + (+h.get("expires_in") || 3600) * 1000, email: tokenMail(h.get("access_token")) }; ls.set("he-admin-auth", sess); history.replaceState(null, "", location.pathname); }
+dropForeign();
 
 const ROUTE = { stay: "🏠 Einfach heim", pharma: "💊 Pharma", consult: "📊 Beratung", botox: "💉 Ästhetik", ship: "🚢 Kreuzfahrt", influ: "🤳 Medfluencer" };
 const ago = t => { const s = (Date.now() - new Date(t)) / 1000; return s < 90 ? "gerade" : s < 3600 ? Math.round(s / 60) + " min" : s < 86400 ? Math.round(s / 3600) + " h" : Math.round(s / 86400) + " T"; };
 const dev = ua => /iphone/i.test(ua) ? "iPhone" : /ipad/i.test(ua) ? "iPad" : /android/i.test(ua) ? "Android" : /mac/i.test(ua) ? "Mac" : /windows/i.test(ua) ? "Windows" : "?";
 async function load() {
   try {
-    let d; try { d = await rpc("hx_admin_stats", withKey({})); } catch (e) { if (akey) d = await rpc("hx_admin_stats", {}); else throw e; }
+    if (!sess || dropForeign()) throw new Error("login");
+    const d = await rpc("hx_admin_stats", {});
     $("login").hidden = true; $("dash").hidden = false; $("btnReload").hidden = $("btnLogout").hidden = false; $("who").textContent = sess && sess.email ? sess.email : "Admin";
     try { d.aud = await rpc("hx_admin_audience", {}); } catch (e) { d.aud = null; }
     render(d);
-  } catch (e) { $("login").hidden = false; $("dash").hidden = true; $("msg").textContent = sess || akey ? "Kein Zugriff: " + e.message : ""; }
+  } catch (e) { $("login").hidden = false; $("dash").hidden = true; $("dash").innerHTML = ""; if (sess && /not allowed|permission/i.test(e.message)) { sess = null; ls.del("he-admin-auth"); } $("msg").textContent = e.message === "login" ? ($("msg").textContent || "") : sess ? "Verbindung fehlgeschlagen: " + e.message : NO_ACCESS; }
 }
 let showBots = false;
 const fmtMin = m => { m = Math.round(+m || 0); return m >= 60 ? Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") + " min" : m + " min"; };
@@ -134,8 +143,8 @@ $("dash").addEventListener("click", async e => {
   } catch (er) { det.firstElementChild.textContent = "Fehler: " + er.message; }
 });
 $("dash").addEventListener("click", async e => { const o = e.target.closest("[data-own]"); if (o) { o.disabled = true; try { await rpc("hx_admin_set_owner", { p_player: o.dataset.own, p_on: o.dataset.on === "1" }); } catch (er) { alert("Ging nicht: " + er.message); } load(); } });
-$("dash").addEventListener("click", async e => { const b = e.target.closest("[data-fb]"); if (!b) return; try { await rpc("hx_admin_feedback_done", withKey({ p_id: +b.dataset.fb })); } catch (er) { try { await rpc("hx_admin_feedback_done", { p_id: +b.dataset.fb }); } catch (e2) {} } load(); });
-if (sess || akey) load();
+$("dash").addEventListener("click", async e => { const b = e.target.closest("[data-fb]"); if (!b) return; try { await rpc("hx_admin_feedback_done", { p_id: +b.dataset.fb }); } catch (er) {} load(); });
+if (sess) load();
 setInterval(() => { if (!$("dash").hidden && !document.hidden) load(); }, 60000);
 </script>
 </body>
