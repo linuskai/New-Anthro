@@ -149,7 +149,7 @@ function decorNightER(lv, group, r) {
   sign("LIEGENDANFAHRT", "#c0322a", 4.5, 1.2); sign("WARTEHALLE · BITTE NUMMER ZIEHEN", "#2b7bb9", 14, 1.2, 3.2, .36);
   sign("TRIAGE · ANMELDUNG", "#c0322a", 25, 4.9); sign("BEHANDLUNG 1–6", "#2b7bb9", 9.5, 8.6, 2, .32); sign("NOTFALL-CT ➜", "#7a0f0f", 31.5, 6.9, 1.8, .3);
   group.add(at(sprite(textTex(["WARTEZEIT AKTUELL", "14 Std. 20 Min.", "(Tendenz: ja)"], "#111", "#ff5a3a", 512, 200, 54), 2.6, 1.0), 20.5 * S, 2.45, 1.25 * S));
-  lv.numBoard = at(sprite(textTex(["NUMMER", "999"], "#0a0a0a", "#3dff8a", 256, 160, 64), 1.5, .95), 27.5 * S, 2.4, 1.25 * S); group.add(dyn(lv.numBoard));
+  lv.numBoard = at(sprite(textTex(["NUMMER", "999"], "#0a0a0a", "#3dff8a", 256, 160, 64), 1.5, .95), 27.5 * S, 2.4, 1.25 * S); group.add(dyn(lv.numBoard)); faceUse(lv, 27, 1, 0, -1);
   group.add(at(sprite(textTex(["Aggression gegen", "Personal wird", "zur Kenntnis genommen."], "#f6f6ef", "#1d2622", 384, 200, 36), 1.5, .8), 10.2 * S, 1.9, 1.25 * S));
   for (const [x, y] of [[11, 2], [15, 2], [19, 2], [11, 4], [17, 4], [28, 2], [20, 6], [26, 6]]) if (grid[y] && grid[y][x] === ".") { const row = chairRow(4, 0xc0322a); row.rotation.y = y === 6 ? 0 : Math.PI; row.position.set((x + .5) * S, 0, (y + .5) * S); group.add(row); benchBlock(lv, row, x, y); }
   // number dispenser, a toppled wheelchair, a drip stand nobody claims

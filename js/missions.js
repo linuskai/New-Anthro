@@ -155,11 +155,11 @@ function updateRouteChip() {
 /* what the loudspeaker just said, in writing: the trombone alone tells you nothing */
 /* any two announcements are at least this far apart (seconds), whatever kind they are */
 const PA_GAP = 150;
-const paReady = () => !run || !run.paAt || (performance.now() - run.paAt) / 1000 > (run.mode === "night" ? PA_GAP * .7 : PA_GAP);
-function paBanner(text) {
+const paReady = () => !run || !run.paAt || (performance.now() - run.paAt) / 1000 > (run.mode === "night" ? 60 : PA_GAP);
+function paBanner(text, cls, head) {
   if (run) run.paAt = performance.now();
   const old = document.getElementById("paBanner"); if (old) old.remove();
-  const d = document.createElement("div"); d.id = "paBanner"; d.innerHTML = `<i>📢</i><span><small>Durchsage</small><b>${esc(text)}</b></span>`;
+  const d = document.createElement("div"); d.id = "paBanner"; if (cls) d.className = cls; d.innerHTML = `<i>📢</i><span><small>${esc(head || "Durchsage")}</small><b>${esc(text)}</b></span>`;
   const ms = Math.max(6500, Math.min(12000, text.length * 60)); // long announcements stay long enough to read
   d.style.pointerEvents = "auto"; document.body.appendChild(d); if (typeof swipeAway === "function") swipeAway(d, () => d.remove()); // swipe or tap it away
   setTimeout(() => d.classList.add("out"), ms); setTimeout(() => d.remove(), ms + 600);

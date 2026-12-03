@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="hx-build" content="71">
+<meta name="hx-build" content="72">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Hospital Escape 3D</title>
 <meta name="description" content="Dein Dienst ist vorbei. Das Krankenhaus sieht das anders. Ein bissiges 3D-Fluchtspiel aus dem Klinikalltag.">
@@ -1380,6 +1380,7 @@ button.t-sign { appearance: none; border: 0; background: none; padding: 0; curso
 .acct-admin { display: block; margin: 10px auto 0; font: 700 13px/1.3 var(--display); color: #a6e38f; }
 #paBanner { position: fixed; left: 50%; top: calc(168px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 7; display: flex; gap: 10px; align-items: center; width: min(92vw, 520px); box-sizing: border-box; background: rgba(12,18,28,.92); color: #fff; border: 2px solid #5a7ad8; border-radius: 12px; padding: 9px 13px; box-shadow: 0 8px 26px rgba(0,0,0,.5); animation: paIn .4s ease-out; pointer-events: none; transition: opacity .6s; }
 #paBanner.out { opacity: 0; } #paBanner i { font-style: normal; font-size: 26px; animation: paWob .5s ease-in-out 6 alternate; } #paBanner small { display: block; font: 800 10px/1 var(--display); letter-spacing: .14em; text-transform: uppercase; color: #9fb8ff; margin-bottom: 3px; } #paBanner b { font: 600 14.5px/1.3 var(--display); }
+#paBanner.bad { border-color: #e2483d; background: rgba(42,8,8,.94); } #paBanner.bad small { color: #ff9a8a; } #paBanner.good { border-color: #3dbb6a; } #paBanner.good small { color: #a6e38f; } #paBanner.glitch b { display: block; animation: paGl .16s steps(2) infinite; } @keyframes paGl { 50% { transform: translateX(2px) skewX(-7deg); opacity: .75; } }
 @keyframes paIn { from { transform: translate(-50%, -30px); opacity: 0; } } @keyframes paWob { to { transform: rotate(-12deg) scale(1.15); } }
 body.land #paBanner { top: calc(46px + env(safe-area-inset-top, 0px)); }
 </style>
