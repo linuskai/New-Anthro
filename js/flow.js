@@ -53,10 +53,10 @@ function endStory() {
   if (!story) return;
   story = null; $("story").hidden = true; storyPhone(null); $("storyCount").hidden = true; document.body.classList.remove("cine");
   player.yaw = level.startYaw; player.pitch = 0;
+  // missions: the trailer and the fly-in come first; the nudge waits for the real start (startPlaying)
+  if (run.mode !== "night") { if (run.quick) beginMission(); else showBrief(false); return; } // played before: the fly-in says it all
   landNudge(() => {
-    if (run.mode === "night") { mode = "play"; blackout = 0; updateHud(); hudIntro(); let seenN = false; try { seenN = !!localStorage.getItem("hospital-escape-tour-night"); } catch (e) {} if (!seenN) { setTimeout(() => { if (mode === "play") startTour(TOUR_NIGHT); }, 700); return; } const h = $("hint"); h.textContent = `Regel 1: nicht gefunden werden · Regel 2: niemand stirbt (🚨 sofort hin) · ${nightSafe()} ist sicher`; h.hidden = false; setTimeout(() => { h.hidden = true; }, 9000); return; }
-    if (run.quick) { beginMission(); return; } // played before: the fly-in says it all
-    showBrief(false);
+    mode = "play"; blackout = 0; updateHud(); hudIntro(); let seenN = false; try { seenN = !!localStorage.getItem("hospital-escape-tour-night"); } catch (e) {} if (!seenN) { setTimeout(() => { if (mode === "play") startTour(TOUR_NIGHT); }, 700); return; } const h = $("hint"); h.textContent = `Regel 1: nicht gefunden werden · Regel 2: niemand stirbt (🚨 sofort hin) · ${nightSafe()} ist sicher`; h.hidden = false; setTimeout(() => { h.hidden = true; }, 9000);
   });
 }
 $("btnStoryNext").addEventListener("click", () => { if (mode === "outro") { if (outro && outro.shown < outro.full.length) { outro.shown = outro.full.length; $("storyText").textContent = outro.full; } else endOutro(); } else storyNext(); });
@@ -142,7 +142,7 @@ function showIntro(bonus) {
   mode = "intro"; show("ovIntro");
   setTimeout(() => $("btnGo").focus({ preventScroll: true }), 50);
 }
-$("btnGo").addEventListener("click", () => { initAudio(); show(null); mode = "play"; run.clockSeen = run.minutes; trackObjectives(); announceObjective(); });
+$("btnGo").addEventListener("click", () => { initAudio(); show(null); const go = () => { mode = "play"; run.clockSeen = run.minutes; trackObjectives(); announceObjective(); }; if (window.__landHint) go(); else landNudge(go); }); // a saved game: the nudge once, right as play starts
 function nextFloor() {
   if (document.getElementById("form") || mode !== "play" && mode !== "dialog") return;
   typeof track === "function" && track("floor", { route: run.route, from: run.idx });
