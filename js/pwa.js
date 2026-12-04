@@ -110,7 +110,7 @@ setTimeout(() => {
 }, 1600);
 
 // ---------- after an update: a small card "Neu in dieser Version" for players who have been here before ----------
-const NEWS = ["📱↔️ Nach dem Intro kommt ein klarer Tipp: Handy quer drehen. Im Querformat spielt es sich deutlich besser. Einfach drehen, dann geht es von selbst weiter.", "🪞 Aus Version 73: größere Spiegel, etwas mehr Gewitter, und der Donner lässt sich einen Moment mehr Zeit."];
+const NEWS = ["📱↔️ Der Tipp zum Querdrehen kommt bei den Missionen jetzt erst, wenn alle Intros vorbei sind und das Spiel wirklich losgeht. Einfach drehen, dann geht es von selbst weiter.", "🔒 Der Admin-Bereich ist nur noch für den Betreiber des Spiels erreichbar."];
 function showNews() {
   const seen = store.get("hospital-escape-news"); store.set("hospital-escape-news", GAME_VERSION);
   if (!seen || seen === GAME_VERSION || !store.get("hospital-escape-welcome") || mode !== "title") return;
